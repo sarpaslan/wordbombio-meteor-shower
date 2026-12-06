@@ -1,0 +1,126 @@
+import type { HostedGame, HostedPlayer, HostedSubmit } from "@wordbombio/sdk";
+import { field, typedWord } from "./coerce.js";
+import { Crew } from "./crew.js";
+import { Match, type MatchHost } from "./match.js";
+import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
+import type { Supply, Syllables } from "./supply.js";
+import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
+
+export class MeteorRoom {
+  private readonly crew: Crew;
+  private sky: Sky = newSky("wait");
+  private match: Match | null = null;
+  private saved: Sky | null;
+
+  constructor(
+    private readonly game: HostedGame,
+    private readonly supply: Supply,
+  ) {
+    this.crew = new Crew(game);
+    this.saved = game.resumed && game.started ? restoreSky(game.state, game.now()) : null;
+    if (this.saved) this.crew.remember(this.saved.turrets);
+    else this.reset("wait");
+    game.on("join", ({ player }) => this.crew.seat(player));
+    game.on("change", ({ player }) => this.crew.seat(player));
+    game.on("leave", ({ player }) => this.crew.unseat(player));
+    game.on("start", () => this.begin());
+    game.on("stop", () => this.reset("wait"));
+    game.on("input", ({ player, name, data }) => this.input(player, name, data));
+    game.on("submit", (submit) => this.submit(submit));
+  }
+
+  private get syllables(): Syllables {
+    return this.supply.language(this.game.language);
+  }
+
+  private use(sky: Sky): void {
+    sky.turrets = this.crew.turrets;
+    this.sky = sky;
+    this.game.state = sky;
+  }
+
+  private reset(phase: Phase): void {
+    this.match = null;
+    this.use(newSky(phase));
+  }
+
+  private begin(): void {
+    const saved = this.saved;
+    this.saved = null;
+    if (saved) this.resume(saved);
+    else void this.start();
+  }
+
+  private async start(): Promise<void> {
+    const signal = this.game.signal;
+    this.reset("warm");
+    this.crew.reset();
+    const syllables = this.syllables;
+    const ready = await syllables.ready();
+    if (signal.aborted) return;
+    if (!ready) {
+      console.error(`[meteor] ${this.game.key}: no syllables came back for ${syllables.language}, ending the match`);
+      void this.end([]);
+      return;
+    }
+    const match = new Match(this.sky, syllables, this.host());
+    match.begin(this.game.now());
+    this.run(match);
+  }
+
+  private resume(saved: Sky): void {
+    this.use(saved);
+    if (saved.phase === "over") {
+      void this.end(this.crew.ranking());
+      return;
+    }
+    void this.syllables.ready();
+    const match = new Match(saved, this.syllables, this.host());
+    match.resume(this.game.now());
+    this.run(match);
+  }
+
+  private run(match: Match): void {
+    this.match = match;
+    this.game.every(TICK_MS, () => match.tick(this.game.now()));
+  }
+
+  private host(): MatchHost {
+    return {
+      emit: (name, data) => {
+        this.game.emit(name, data);
+      },
+      gunners: () => this.crew.size,
+      fallen: () => {
+        this.game.after(END_DELAY_MS, () => this.end(this.crew.ranking()));
+      },
+    };
+  }
+
+  private async end(ranking: string[]): Promise<void> {
+    const signal = this.game.signal;
+    try {
+      await this.game.end(ranking);
+    } catch (e) {
+      console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
+      if (!signal.aborted) this.game.after(END_RETRY_MS, () => this.end(ranking));
+    }
+  }
+
+  private input(player: HostedPlayer, name: string, data: unknown): void {
+    if (name === "type") this.crew.type(player.sid, typedWord(field(data, "w"), player.language));
+  }
+
+  private submit({ player, word, valid }: HostedSubmit): void {
+    const match = this.match;
+    if (!match?.live || !this.crew.has(player.sid)) return;
+    this.crew.type(player.sid, "");
+    const shot = valid && Array.from(word).length >= WORD.min ? match.fire(player.sid, word, this.game.now()) : "word";
+    if (typeof shot !== "string") {
+      this.crew.credit(player.sid, word, shot.points);
+      return;
+    }
+    this.crew.miss(player.sid);
+    this.game.emit("nope", { w: typedWord(word, player.language), r: shot }, { to: player.sid });
+  }
+}
