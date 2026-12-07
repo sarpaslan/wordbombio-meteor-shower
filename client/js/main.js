@@ -6,12 +6,16 @@
   const inset = document.getElementById("inset");
   const BOSS = 3;
   const NOPE = { word: "not a word", used: "already used", miss: "nothing to hit" };
+  const WORD_MIN = 3;
+  const DAMAGE = { from: 4, step: 4, max: 3 };
+  const GUESS_MS = 2000;
 
   const num = (v, fallback = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
   const str = (v) => (typeof v === "string" ? v : "");
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const kindOf = (v) => clamp(Math.round(num(v)), 0, BOSS);
 
+  let server = null;
   let sky = read(null);
   let synced = false;
   let ready = false;
@@ -43,6 +47,21 @@
     };
   }
 
+  const guesses = new Map();
+  const used = new Set();
+  const damageOf = (word) => Math.min(DAMAGE.max, 1 + Math.floor(Math.max(0, Array.from(word).length - DAMAGE.from) / DAMAGE.step));
+
+  function predicted(next) {
+    for (const guess of guesses.values()) {
+      for (const [id, hp] of guess.hits) {
+        const rock = next.rocks.find((r) => r.id === id);
+        if (rock) rock.h = Math.min(rock.h, hp);
+      }
+    }
+    next.rocks = next.rocks.filter((r) => r.h > 0);
+    return next;
+  }
+
   const mySid = () => (wb.me ? wb.me.sid : "");
   const seated = () => sky.turrets.some((t) => t.sid === mySid());
   const rockById = (id) => sky.rocks.find((r) => r.id === id);
@@ -71,7 +90,8 @@
   }
 
   function onState(raw) {
-    const next = read(raw);
+    server = raw;
+    const next = predicted(read(raw));
     for (const rock of next.rocks) {
       const old = rockById(rock.id);
       if (old && old.s !== rock.s) Rocks.swap(rock.id);
@@ -114,23 +134,47 @@
     Sound.chip(Stage.pan(at.x));
   }
 
-  wb.event("zap", (d) => {
-    const data = obj(d);
-    const sid = str(data.b);
+  function shoot(sid, hits) {
     const color = Turrets.color(sid);
-    for (const hit of Array.isArray(data.h) ? data.h : []) {
-      if (!Array.isArray(hit)) continue;
-      const id = String(hit[0]);
-      const kind = kindOf(hit[2]);
-      const at = where(id, kind, hit[3], hit[4]);
+    for (const [id, hp, kind, nx, ny] of hits) {
+      const at = where(id, kind, nx, ny);
       Turrets.fire(sid, at.x, at.y);
       const tip = Turrets.muzzle(sid);
       Fx.beam(tip.x, tip.y, at.x, at.y, color);
       Fx.flash(tip.x, tip.y, 2, color, 0.1);
-      if (num(hit[1]) <= 0) explode(at, kind, color);
+      if (hp <= 0) explode(at, kind, color);
       else chip(id, at, kind, color);
     }
-    Sound.laser(Stage.pan(Turrets.muzzle(sid).x));
+    if (hits.length) Sound.laser(Stage.pan(Turrets.muzzle(sid).x));
+  }
+
+  function settle(word) {
+    const guess = guesses.get(word);
+    if (!guess) return null;
+    guesses.delete(word);
+    onState(server);
+    return guess;
+  }
+
+  wb.on("verdict", ({ word, valid }) => {
+    const live = wb.started && wb.online && seated() && (sky.phase === "calm" || sky.phase === "wave");
+    if (!valid || !live || Array.from(word).length < WORD_MIN || used.has(word) || guesses.has(word)) return;
+    const damage = damageOf(word);
+    const hits = sky.rocks.filter((rock) => word.includes(rock.s)).map((rock) => [rock.id, rock.h - damage, rock.k]);
+    if (!hits.length) return;
+    guesses.set(word, { hits, at: performance.now() });
+    shoot(mySid(), hits);
+    onState(server);
+  });
+
+  wb.event("zap", (d) => {
+    const data = obj(d);
+    const sid = str(data.b);
+    const word = str(data.w);
+    used.add(word);
+    const hits = (Array.isArray(data.h) ? data.h : []).filter(Array.isArray).map((hit) => [String(hit[0]), num(hit[1]), kindOf(hit[2]), hit[3], hit[4]]);
+    const guess = sid === mySid() ? settle(word) : null;
+    shoot(sid, guess ? hits.filter(([id]) => !guess.hits.some(([guessed]) => guessed === id)) : hits);
   });
 
   wb.event("boom", (d) => {
@@ -165,7 +209,9 @@
   });
 
   wb.event("nope", (d) => {
-    Hud.note(NOPE[str(obj(d).r)] || NOPE.word);
+    const data = obj(d);
+    settle(str(data.w));
+    Hud.note(NOPE[str(data.r)] || NOPE.word);
     Typing.shake();
     Sound.nope();
   });
@@ -189,7 +235,10 @@
   wb.on("state", onState);
   wb.on("view", (v) => Hud.streak(num(obj(v).streak)));
   wb.on("players", refreshDock);
-  wb.on("start", refreshDock);
+  wb.on("start", () => {
+    used.clear();
+    refreshDock();
+  });
   wb.on("stop", refreshDock);
   wb.ready.then(() => {
     ready = true;
@@ -210,6 +259,7 @@
     lastMs = ms;
     const time = ms / 1000;
     const now = wb.now();
+    for (const [word, guess] of guesses) if (ms - guess.at > GUESS_MS) settle(word);
     const danger = sky.phase === "wave" && sky.shield < 30 ? 1 - sky.shield / 30 : 0;
     Fx.update(dt);
     City.update(dt, !sky.rocks.length);

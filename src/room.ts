@@ -121,6 +121,6 @@ export class MeteorRoom {
       return;
     }
     this.crew.miss(player.sid);
-    this.game.emit("nope", { w: typedWord(word, player.language), r: shot }, { to: player.sid });
+    this.game.emit("nope", { w: word, r: shot }, { to: player.sid });
   }
 }

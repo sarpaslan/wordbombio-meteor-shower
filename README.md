@@ -64,6 +64,7 @@ A few things worth knowing:
 - Rocks and turrets are objects keyed by id, so a spawn, hit or kill goes out as a tiny patch.
 - The game loop runs on `game.every` and the end of the game on `game.after`, so both stop on their own when the match ends.
 - Live typing is a throttled `type` input that the server puts on your turret, so teammates see what you're going for.
+- Your own shots don't wait for the server. The moment Word Bomb checks your word, the client gets its verdict (`wb.on("verdict")`), fires the laser and blows up the meteors the word would hit on its own copy of the state. When the server's `zap` for your word arrives it settles the guess, and a `nope` (or no answer within 2 seconds) rolls it back. It's all in `client/js/main.js`: `guesses`, `predicted` and `settle`.
 - If the process restarts mid-game, the match picks up from the last state. Meteors still in the air keep falling, and any that landed while the host was away burn up without hurting the shield.
 
 ### The look
@@ -93,6 +94,6 @@ Inputs: `type { w }` while typing, and `wb.submit(word)`.
 
 ## Troubleshooting
 
-- **The app shows as offline in the room.** The process isn't running or couldn't log in, so check the terminal. If it says `MODE_OFF`, turn on Game mode in the application's settings and leave the process running. It starts hosting on its own within about a minute.
+- **The app shows as offline in the room.** The process isn't running or couldn't log in, so check the terminal. If it says `MODE_OFF`, turn on Game mode in the application's settings and leave the process running. It starts hosting on its own a few seconds later. `FORBIDDEN` means the game server refused it: Game mode is off, the application is deleted or banned, or its owner's account can't run applications.
 - **Key errors.** `INVALID` means `WORDBOMB_KEY` is missing or doesn't look like a key, and `AUTH_FAILED` means the key is wrong or was reset. Copy it again from https://wordbomb.io/bots into `.env` in this folder.
 - **Nothing happens when the game starts.** Make sure the room has App mode and your application picked, and that the terminal printed `hosting room ...`. The first wave needs syllables from the Words API, so if the terminal says none came back, wait a minute and start again.

@@ -15,7 +15,7 @@ type Hit = [id: string, hp: number, kind: number, x: number, y: number];
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-export function damageOf(word: string): number {
+function damageOf(word: string): number {
   return Math.min(HIT.damageMax, 1 + Math.floor(Math.max(0, Array.from(word).length - HIT.longFrom) / HIT.longStep));
 }
 
