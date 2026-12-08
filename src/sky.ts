@@ -1,7 +1,7 @@
 import { clean, num, record, whole } from "./coerce.js";
 import { KINDS, SHIELD, WORD } from "./tuning.js";
 
-export type Phase = "wait" | "warm" | "calm" | "wave" | "over";
+export type Phase = "wait" | "warm" | "calm" | "wave" | "over" | "won";
 
 export type Rock = { s: string; k: number; x: number; y: number; e: number; t: number; d: number; h: number; m: number };
 
@@ -52,7 +52,7 @@ function readRock(raw: unknown, now: number): Rock | null {
 
 export function restoreSky(raw: Record<string, unknown>, now: number): Sky | null {
   const phase = raw.phase;
-  if (phase !== "calm" && phase !== "wave" && phase !== "over") return null;
+  if (phase !== "calm" && phase !== "wave" && phase !== "over" && phase !== "won") return null;
   const rocks: Record<string, Rock> = {};
   for (const [id, value] of Object.entries(record(raw.rocks))) {
     const rock = readRock(value, now);

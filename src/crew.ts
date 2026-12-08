@@ -89,6 +89,10 @@ export class Crew {
     this.saved.clear();
   }
 
+  scores(): Record<string, number> {
+    return Object.fromEntries(Object.entries(this.turrets).map(([sid, turret]) => [sid, turret.s]));
+  }
+
   ranking(): string[] {
     const words = (sid: string) => this.pilots.get(sid)?.words ?? 0;
     return Object.entries(this.turrets)

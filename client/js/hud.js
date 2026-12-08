@@ -23,11 +23,12 @@ const Hud = (() => {
     if (!v.started) return ["waiting for the host to start", false];
     if (v.phase === "warm") return ["loading words", false];
     if (v.phase === "over") return ["the city fell", true];
+    if (v.phase === "won") return ["you saved the city", false];
     if (v.phase === "calm") {
       const count = Math.max(1, Math.ceil((v.next - v.now) / 1000));
       if (count !== lastCount && count <= 3) Sound.tick(count === 1);
       lastCount = count;
-      const label = v.wave === 0 ? "first wave" : v.boss ? "boss wave" : `wave ${v.wave + 1}`;
+      const label = v.wave === 0 ? "first wave" : v.wave + 1 === v.waves ? "last wave" : v.boss ? "boss wave" : `wave ${v.wave + 1}`;
       return [`${label} in ${count}`, v.boss];
     }
     return [v.seated ? "" : "watching", false];
@@ -65,7 +66,7 @@ const Hud = (() => {
       [status, urgent] = read(v);
       info = v.ready && (!v.started || v.phase === "warm") ? v.info : "";
       const playing = v.started && v.wave > 0 && v.phase !== "warm";
-      wave = playing ? `wave ${v.wave}` : "";
+      wave = playing ? `wave ${v.wave}${v.waves ? `/${v.waves}` : ""}` : "";
       boss = playing && v.boss && v.phase === "wave";
       left = playing && v.phase === "wave" ? `${v.left + v.rocks} left` : "";
       shield = Math.round(v.shield);

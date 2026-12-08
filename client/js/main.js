@@ -246,8 +246,9 @@
   });
 
   function settings() {
+    const waves = num(wb.options.waves);
     const difficulty = str(wb.options.difficulty);
-    return difficulty ? `${difficulty} difficulty` : "";
+    return [waves ? `${waves} waves` : "", difficulty ? `${difficulty} difficulty` : ""].filter(Boolean).join(", ");
   }
 
   function aim() {
@@ -282,7 +283,7 @@
     Turrets.draw(sky.turrets, mySid(), time);
     Fx.drawOver();
     Pix.cam(0, 0);
-    Hud.update({ ...sky, rocks: sky.rocks.length, now, ready, started: wb.started, online: wb.online, seated: seated(), info: settings() });
+    Hud.update({ ...sky, rocks: sky.rocks.length, now, ready, started: wb.started, online: wb.online, seated: seated(), waves: num(wb.options.waves), info: settings() });
     Hud.draw(time);
     Pix.swap(Fx.palette());
     Pix.show();

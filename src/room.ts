@@ -67,21 +67,21 @@ export class MeteorRoom {
     if (signal.aborted) return;
     if (!ready) {
       console.error(`[meteor] ${this.game.key}: no syllables came back for ${this.game.languages.join(", ")}, ending the match`);
-      this.end([]);
+      this.end(null);
       return;
     }
-    const match = new Match(this.sky, this.pools(), this.host());
+    const match = new Match(this.sky, this.pools(), this.game.options.waves, this.host());
     match.begin(this.game.now());
     this.run(match);
   }
 
   private resume(saved: Sky): void {
     this.use(saved);
-    if (saved.phase === "over") {
-      this.end(this.crew.ranking());
+    if (saved.phase === "over" || saved.phase === "won") {
+      this.end(saved.phase === "won" ? "win" : "loss");
       return;
     }
-    const match = new Match(saved, this.pools(), this.host());
+    const match = new Match(saved, this.pools(), this.game.options.waves, this.host());
     match.resume(this.game.now());
     this.run(match);
   }
@@ -98,19 +98,20 @@ export class MeteorRoom {
       },
       gunners: () => this.crew.size,
       languages: () => this.game.languages,
-      fallen: () => {
-        this.game.after(END_DELAY_MS, () => this.end(this.crew.ranking()));
+      over: (outcome) => {
+        this.game.after(END_DELAY_MS, () => this.end(outcome));
       },
     };
   }
 
-  private end(ranking: string[]): void {
+  private end(outcome: "win" | "loss" | null): void {
     const signal = this.game.signal;
-    const ending = ranking.length ? this.game.end({ ranking }) : this.game.abort();
+    const ranking = this.crew.ranking();
+    const ending = outcome && ranking.length ? this.game.end({ ranking, outcome, scores: this.crew.scores() }) : this.game.abort();
     ending.catch((e: unknown) => {
       if (signal.aborted) return;
       console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
-      if (e instanceof WordBombError && (e.code === "GAME_SERVER_DOWN" || e.code === "RATE_LIMITED")) this.game.after(END_RETRY_MS, () => this.end(ranking));
+      if (e instanceof WordBombError && (e.code === "GAME_SERVER_DOWN" || e.code === "RATE_LIMITED")) this.game.after(END_RETRY_MS, () => this.end(outcome));
     });
   }
 

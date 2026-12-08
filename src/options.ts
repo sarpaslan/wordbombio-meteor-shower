@@ -12,6 +12,7 @@ export const options = {
     ],
     default: "normal",
   },
+  waves: { type: "number", label: "Waves", min: 5, max: 50, step: 5, default: 15 },
 } as const;
 
 export type Difficulty = (typeof options.difficulty.choices)[number]["value"];

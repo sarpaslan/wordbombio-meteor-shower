@@ -8,7 +8,7 @@ export interface MatchHost {
   emit(name: string, data: unknown): void;
   gunners(): number;
   languages(): readonly string[];
-  fallen(): void;
+  over(outcome: "win" | "loss"): void;
 }
 
 export type Shot = { points: number } | "miss";
@@ -28,6 +28,7 @@ export class Match {
   constructor(
     private readonly sky: Sky,
     private readonly pools: Pools,
+    private readonly waves: number,
     private readonly host: MatchHost,
     private readonly rng: Rng = Math.random,
   ) {
@@ -103,7 +104,8 @@ export class Match {
     const heal = Math.min(SHIELD.clearHeal, SHIELD.max - this.sky.shield);
     this.sky.shield += heal;
     this.host.emit("clear", { n: this.sky.wave, heal });
-    this.calm(now, CALM_MS.between);
+    if (this.sky.wave >= this.waves) this.finish("won");
+    else this.calm(now, CALM_MS.between);
   }
 
   private spawnDue(now: number): void {
@@ -133,13 +135,17 @@ export class Match {
   }
 
   private fall(now: number): void {
+    this.host.emit("fall", { n: this.sky.wave });
+    this.finish("over");
+  }
+
+  private finish(phase: "over" | "won"): void {
     const sky = this.sky;
-    this.host.emit("fall", { n: sky.wave });
-    sky.phase = "over";
+    sky.phase = phase;
     sky.rocks = {};
     sky.left = 0;
     this.plan = [];
-    this.host.fallen();
+    this.host.over(phase === "won" ? "win" : "loss");
   }
 
   private destroy(id: string, rock: Rock): void {
