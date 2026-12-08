@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { OptionValues, SyllableQuery, SyllableRoll } from "@wordbombio/sdk";
+import { WordBombError, type OptionValues, type SyllableQuery, type SyllableRoll } from "@wordbombio/sdk";
 import { createTestGame, createTestWords, type TestPlayer, type TestWords } from "@wordbombio/sdk/testing";
 import { options, type Difficulty, type Game } from "../src/options.js";
 import { MeteorRoom } from "../src/room.js";
@@ -51,6 +51,10 @@ function lettered(first: string, n: number, exclude: readonly string[]): Syllabl
     .map((syllable) => ({ syllable, count: 100 }));
 }
 
+const spent = (): never => {
+  throw new WordBombError("QUOTA_SPENT", "the daily syllables quota is spent");
+};
+
 test("the crew wins by clearing every wave, and the end carries everyone's scores", async () => {
   const t = open([{ name: "Ann" }, { name: "Bob" }], { waves: 5 });
   await play(t);
@@ -97,6 +101,20 @@ test("changing the difficulty between matches warms the new windows", async () =
   t.setOptions({ difficulty: "hard" });
   await settle();
   assert.equal(expert(), true);
+});
+
+test("a tier whose window can't roll borrows from the next one", async () => {
+  const words = createTestWords({ syllables: ({ difficulty, n, exclude }) => (difficulty?.[0] === 0 ? spent() : lettered("M", n, exclude)) });
+  const t = open([{ name: "Ann" }], {}, words);
+  await play(t);
+  t.advance(CALM_MS.first + 1000);
+  assert.deepEqual(Object.values(t.game.state.rocks).map((rock) => rock.s[0]), ["M"]);
+});
+
+test("a match with nothing to roll is called off", async () => {
+  const t = open([{ name: "Ann" }], {}, createTestWords({ syllables: spent }));
+  await play(t);
+  assert.equal(t.result, "aborted");
 });
 
 test("a word that holds a meteor's syllable hits it, and one that doesn't misses", async () => {

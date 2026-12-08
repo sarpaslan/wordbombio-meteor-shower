@@ -18,7 +18,7 @@ export class Supply {
 }
 
 export async function warmUp(pools: Pools, languages: readonly string[]): Promise<boolean> {
-  const tries = languages.flatMap((language) => Object.values(pools).map((pool) => pool.ready(language)));
-  const results = await Promise.allSettled(tries);
-  return results.some((result) => result.status === "fulfilled");
+  const ready = (language: string) => Promise.any(Object.values(pools).map((pool) => pool.ready(language))).then(() => true, () => false);
+  const results = await Promise.all(languages.map(ready));
+  return results.every(Boolean);
 }

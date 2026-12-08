@@ -15,6 +15,8 @@ export type Shot = { points: number } | "miss";
 
 type Hit = [id: string, hp: number, kind: number, x: number, y: number];
 
+const FALLBACK: Record<Tier, readonly Tier[]> = { easy: ["easy", "mid", "hard"], mid: ["mid", "easy", "hard"], hard: ["hard", "mid", "easy"] };
+
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 function damageOf(word: string): number {
@@ -164,7 +166,11 @@ export class Match {
     const languages = this.host.languages();
     const language = languages[Math.floor(this.rng() * languages.length)];
     const onScreen = Object.values(this.sky.rocks).map((rock) => rock.s);
-    return this.pools[tier].take(language, onScreen)?.syllable ?? null;
+    for (const next of FALLBACK[tier]) {
+      const roll = this.pools[next].take(language, onScreen);
+      if (roll) return roll.syllable;
+    }
+    return null;
   }
 
   private spawn(kind: number, now: number, from?: { x: number; y: number }): boolean {
