@@ -7,6 +7,8 @@ import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
 import { warmUp, type Pools, type Supply } from "./supply.js";
 import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
 
+const PASSING = new Set(["GAME_SERVER_DOWN", "RATE_LIMITED", "TIMEOUT"]);
+
 export class MeteorRoom {
   private readonly crew: Crew;
   private sky: Sky = newSky("wait");
@@ -114,7 +116,7 @@ export class MeteorRoom {
     ending.catch((e: unknown) => {
       if (signal.aborted) return;
       console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
-      if (e instanceof WordBombError && (e.code === "GAME_SERVER_DOWN" || e.code === "RATE_LIMITED")) this.game.after(END_RETRY_MS, () => this.end(outcome));
+      if (e instanceof WordBombError && PASSING.has(e.code)) this.game.after(END_RETRY_MS, () => this.end(outcome));
     });
   }
 
