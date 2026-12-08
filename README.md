@@ -1,6 +1,6 @@
 # Meteor Shower
 
-A co-op word defense game for Word Bomb. Meteors rain down on a pixel city, each one carrying a syllable. Type a word that contains it and your turret shoots it down. The whole room shares one shield, and the game's over when it breaks.
+A co-op word defense game for Word Bomb. Meteors rain down on a pixel city, each one carrying a syllable. Type a word that contains it and your turret shoots it down. The whole room shares one shield: clear every wave to save the city, and it falls when the shield breaks.
 
 ## Run it
 
@@ -30,6 +30,15 @@ npm run dev
 
 Same as `npm start`, but it uploads `client/` again every time you save a file in it, and open rooms reload the game right away. Changes to `server.ts` or `src/` still need a restart.
 
+## Test it
+
+```sh
+npm test
+npm run typecheck
+```
+
+The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows, a window that can't roll, hits and misses, players leaving, and warm-up per language.
+
 ## How it plays
 
 - Everyone in the room gets a turret on the skyline with their name and avatar. Spectators watch.
@@ -38,8 +47,19 @@ Same as `npm start`, but it uploads `client/` again every time you save a file i
 - Every word works once per game, for anyone.
 - A meteor that reaches the dome hurts the shield. Clearing a wave patches it up a bit.
 - Every 5th wave is a boss: a huge meteor whose syllable changes every time it's hit, and which splits off two shards at half health. Killing it restores a big chunk of shield.
-- Waves get bigger, faster and harder until the city falls. You're ranked by score: points per hit, a bonus per kill, times your hit streak.
+- Waves get bigger, faster and harder. Clear the last one and the whole crew wins together, and if the shield breaks first the city falls and everyone loses. The results show each player's score: points per hit, a bonus per kill, times your hit streak.
 - Players who join mid-game get a turret right away, and leaving and coming back keeps your score.
+
+## Options
+
+Hosts pick these in room settings before a match. The waiting screen shows both, and the wave counter shows how far you are (`wave 3/15`).
+
+| Option | |
+|---|---|
+| Difficulty | `easy`, `normal` (default) or `hard`: which syllables the meteors carry |
+| Waves | How many waves to survive, 5 to 50 in steps of 5, 15 by default. Every 5th wave is a boss, so a match always ends on one |
+
+Syllables are 2 to 4 letters, ranked by Word Bomb's difficulty from 0 (the most common) to 1 (the rarest), the same rank in every language. The mode rolls from four windows: 0 to 0.5 is the easy common end, 0.5 to 0.75 plays like Word Bomb's usual prompts, 0.75 to 0.9 is hard, and past 0.9 is for experts. Each meteor tier rolls from one window. On `normal` the easy tier (big meteors, bosses and early small ones) rolls from the first, the mid tier from the second and the hard tier from the third. `hard` moves every tier one window up, and `easy` one down, with the easy tier staying on the first.
 
 ## How the code is laid out
 
@@ -47,22 +67,28 @@ The server owns the whole game. The client only draws it and sends what players 
 
 | | |
 |---|---|
-| `server.ts` | Connects with the key from `.env` and runs a `MeteorRoom` for every room that picks the app |
-| `src/room.ts` | Start, stop, picking up after a restart, ending, and what players type and submit |
+| `server.ts` | Connects with the key from `.env`, declares the options and runs a `MeteorRoom` for every room that picks the app |
+| `src/options.ts` | The host options, and the `Game` type they give `game.options` |
+| `src/room.ts` | Start, stop, warming the syllable pools, picking up after a restart, ending, and what players type and submit |
 | `src/match.ts` | The simulation: waves, spawns, hits and impacts |
 | `src/waves.ts` | Wave plans and difficulty curves |
 | `src/crew.ts` | Turrets, scores, streaks and each player's private view |
-| `src/supply.ts` | Syllables per language from the Words API, in three difficulty tiers sized to the dictionary |
+| `src/supply.ts` | One `bot.words.pool` per difficulty window, and the window each tier rolls from at each difficulty |
 | `src/sky.ts` | The state shape, and reading it back after a restart |
 | `src/coerce.ts` | Cleans up anything that comes from players |
 | `src/tuning.ts` | Every number worth tweaking |
 | `client/` | The page players see. `js/main.js` wires `wb` to the other modules, and they all draw through `js/pix.js` and `js/font.js` |
+| `test/` | Tests on the SDK's testing kit |
 
 A few things worth knowing:
 
 - Meteors go out once, as a spawn time and a path. Times are on the shared clock (`game.now()` on the server, `wb.now()` in the client), so every client animates the meteors at 60 fps and the server never sends positions.
 - Rocks and turrets are objects keyed by id, so a spawn, hit or kill goes out as a tiny patch.
 - The game loop runs on `game.every` and the end of the game on `game.after`, so both stop on their own when the match ends.
+- Syllables come from pools the whole process shares, one per window. Each keeps 64 rolls per language and refills 32 at a time in the background. A full room's late waves spawn up to about six meteors a second, spread over three tiers, so the 32 left when a refill starts last several seconds, plenty for one call. The pools skip recent repeats and back off on errors by themselves, the match skips syllables already on screen, and a tier whose window has nothing queued borrows from the next one.
+- The room warms the pools for `game.languages` as soon as it opens, again when that list changes (`languages`) or the host picks another difficulty (`options`), and starts the match once every seated language has syllables, or calls it off. In a room with several languages each meteor rolls in a random seated player's language, so everyone gets their share of meteors they can hit.
+- A word hits a meteor when the SDK's `solves(word, syllable)` says so, and the client predicts with `wb.solves`, the same rule. Words already used this match are in `game.used`, which lives in memory, so a restart mid-match forgets them.
+- The match ends with `game.end({ ranking, outcome, scores })`, or `game.abort()` when nobody is left to rank. When that fails with `GAME_SERVER_DOWN` or `RATE_LIMITED` it tries again a few seconds later, and gives up on anything else.
 - Live typing is a throttled `type` input that the server puts on your turret, so teammates see what you're going for.
 - Your own shots don't wait for the server. The moment Word Bomb checks your word, the client gets its verdict (`wb.on("verdict")`), fires the laser and blows up the meteors the word would hit on its own copy of the state. When the server's `zap` for your word arrives it settles the guess, and a `nope` (or no answer within 2 seconds) rolls it back. It's all in `client/js/main.js`: `guesses`, `predicted` and `settle`.
 - If the process restarts mid-game, the match picks up from the last state. Meteors still in the air keep falling, and any that landed while the host was away burn up without hurting the shield.
@@ -77,7 +103,7 @@ State, seen by everyone:
 
 | Field | |
 |---|---|
-| `phase` | `wait`, `warm`, `calm`, `wave` or `over` |
+| `phase` | `wait`, `warm`, `calm`, `wave`, `over` (the city fell) or `won` |
 | `wave` | The wave number |
 | `boss` | The current or next wave is a boss wave |
 | `next` | When the next wave starts, on the shared clock |
@@ -96,4 +122,4 @@ Inputs: `type { w }` while typing, and `wb.submit(word)`.
 
 - **The app shows as offline in the room.** The process isn't running or couldn't log in, so check the terminal. If it says `MODE_OFF`, turn on Game mode in the application's settings and leave the process running. It starts hosting on its own a few seconds later. `FORBIDDEN` means the game server refused it: Game mode is off, the application is deleted or banned, or its owner's account can't run applications.
 - **Key errors.** `INVALID` means `WORDBOMB_KEY` is missing or doesn't look like a key, and `AUTH_FAILED` means the key is wrong or was reset. Copy it again from https://wordbomb.io/bots into `.env` in this folder.
-- **Nothing happens when the game starts.** Make sure the room has App mode and your application picked, and that the terminal printed `hosting room ...`. The first wave needs syllables from the Words API, so if the terminal says none came back, wait a minute and start again.
+- **Nothing happens when the game starts.** Make sure the room has App mode and your application picked, and that the terminal printed `hosting room ...`. The first wave needs syllables from the Words API, so if the terminal says none came back, the match is called off: wait a minute and start again. `QUOTA_SPENT` means the application's daily Words quota is used up until 00:00 UTC.
