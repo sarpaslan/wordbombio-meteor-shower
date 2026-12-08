@@ -1,4 +1,4 @@
-import type { HostedGame, HostedPlayer, HostedSubmit } from "@wordbombio/sdk";
+import { WordBombError, type HostedGame, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
 import { field, typedWord } from "./coerce.js";
 import { Crew } from "./crew.js";
 import { Match, type MatchHost } from "./match.js";
@@ -60,7 +60,7 @@ export class MeteorRoom {
     if (signal.aborted) return;
     if (!ready) {
       console.error(`[meteor] ${this.game.key}: no syllables came back for ${syllables.language}, ending the match`);
-      void this.end([]);
+      this.end([]);
       return;
     }
     const match = new Match(this.sky, syllables, this.host());
@@ -71,7 +71,7 @@ export class MeteorRoom {
   private resume(saved: Sky): void {
     this.use(saved);
     if (saved.phase === "over") {
-      void this.end(this.crew.ranking());
+      this.end(this.crew.ranking());
       return;
     }
     void this.syllables.ready();
@@ -97,14 +97,14 @@ export class MeteorRoom {
     };
   }
 
-  private async end(ranking: string[]): Promise<void> {
+  private end(ranking: string[]): void {
     const signal = this.game.signal;
-    try {
-      await this.game.end(ranking);
-    } catch (e) {
+    const ending = ranking.length ? this.game.end({ ranking }) : this.game.abort();
+    ending.catch((e: unknown) => {
+      if (signal.aborted) return;
       console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
-      if (!signal.aborted) this.game.after(END_RETRY_MS, () => this.end(ranking));
-    }
+      if (e instanceof WordBombError && (e.code === "GAME_SERVER_DOWN" || e.code === "RATE_LIMITED")) this.game.after(END_RETRY_MS, () => this.end(ranking));
+    });
   }
 
   private input(player: HostedPlayer, name: string, data: unknown): void {
