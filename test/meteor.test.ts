@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WordBombError, type OptionValues } from "@wordbombio/sdk";
-import { createTestGame, createTestWords, type TestPlayer, type TestWords } from "@wordbombio/sdk/testing";
+import { createTestGame, createTestWords, type TestPlayer, type TestWords, type TestWordsOptions } from "@wordbombio/sdk/testing";
 import { options, type Difficulty, type Game } from "../src/options.js";
 import { MeteorRoom } from "../src/room.js";
 import { Supply } from "../src/supply.js";
@@ -44,21 +44,19 @@ function shootEverything(t: Meteor, sids: string[]): void {
 const asked = (words: TestWords) => words.calls.flatMap((call) => (call.op === "syllables" ? [call.query] : []));
 
 function windowOf(testSyllable: string): number {
-  const difficulty = ((testSyllable.charCodeAt(2) - 65) * 26 + testSyllable.charCodeAt(3) - 65) / 99;
+  const difficulty = ((testSyllable.charCodeAt(0) - 65) * 26 + testSyllable.charCodeAt(1) - 65) / 99;
   return BANDS.findIndex(([min, max]) => difficulty >= min && difficulty <= max);
 }
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
-function bigDictionary(): TestWords {
-  return createTestWords({
-    syllables: ({ language, n, exclude }) =>
-      LETTERS.flatMap((a) => LETTERS.map((b) => `${language.slice(0, 2).toUpperCase()}${a}${b}`))
-        .filter((syllable) => !exclude.includes(syllable))
-        .slice(0, n)
-        .map((syllable) => ({ syllable, count: 100 })),
-  });
-}
+const lettered: NonNullable<TestWordsOptions["syllables"]> = ({ language, n, exclude }) =>
+  LETTERS.flatMap((a) => LETTERS.map((b) => `${language.slice(0, 2).toUpperCase()}${a}${b}`))
+    .filter((syllable) => !exclude.includes(syllable))
+    .slice(0, n)
+    .map((syllable) => ({ syllable, count: 100 }));
+
+const bigDictionary = () => createTestWords({ syllables: lettered });
 
 const spent = (): never => {
   throw new WordBombError("QUOTA_SPENT", "the daily syllables quota is spent");
@@ -93,19 +91,18 @@ test("the difficulty option shifts the window each tier rolls from, with 2 to 3 
     normal: { easy: 0, mid: 1, hard: 2 },
     hard: { easy: 1, mid: 2, hard: 3 },
   };
-  const lengths: Record<Tier, string> = { easy: "2-3", mid: "2-3", hard: "2-4" };
+  const lengths: Record<Tier, number[]> = { easy: [2, 3], mid: [2, 3], hard: [2, 3, 4] };
   for (const difficulty of ["easy", "normal", "hard"] as const) {
     const pools = new Supply(createTestWords()).pools(difficulty);
-    await Promise.all(Object.values(pools).map((pool) => pool.ready("en-US")));
-    const rolledFrom = (tier: Tier) => windowOf(pools[tier].take("en-US")?.syllable ?? "");
-    assert.deepEqual({ easy: rolledFrom("easy"), mid: rolledFrom("mid"), hard: rolledFrom("hard") }, tiers[difficulty], difficulty);
+    for (const tier of ["easy", "mid", "hard"] as const) {
+      await pools[tier].ready("en-US");
+      const rolled = Array.from({ length: 12 }, () => pools[tier].take("en-US")?.syllable ?? "");
+      assert.deepEqual(new Set(rolled.map(windowOf)), new Set([tiers[difficulty][tier]]), `${difficulty} ${tier}`);
+      assert.deepEqual(new Set(rolled.map((syllable) => syllable.length)), new Set(lengths[tier]), `${difficulty} ${tier}`);
+    }
 
-    const words = createTestWords();
-    const t = open([{ name: "Ann" }], { difficulty }, words);
+    const t = open([{ name: "Ann" }], { difficulty });
     await play(t);
-    const queries = asked(words).map((query) => `${BANDS.findIndex(([min]) => min === query.difficulty?.[0])} ${query.length?.join("-")}`);
-    const tierQueries = (["easy", "mid", "hard"] as const).map((tier) => `${tiers[difficulty][tier]} ${lengths[tier]}`);
-    assert.deepEqual(new Set(queries), new Set(tierQueries), difficulty);
     t.advance(CALM_MS.first + 3000);
     const firstWave = Object.values(t.game.state.rocks).map((rock) => windowOf(rock.s));
     assert.ok(firstWave.length > 0);
@@ -141,9 +138,8 @@ test("a match with nothing to roll is called off", async () => {
 });
 
 test("a match is called off when a spent quota leaves every tier empty", async () => {
-  const real = createTestWords();
   let quota = true;
-  const words = createTestWords({ syllables: (query) => (quota ? real.syllables(query) : spent()) });
+  const words = createTestWords({ syllables: (query) => (quota ? lettered(query) : spent()) });
   const t = open([{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }, { name: "Di" }], { waves: 50 }, words);
   await play(t);
   t.advance(CALM_MS.first);
