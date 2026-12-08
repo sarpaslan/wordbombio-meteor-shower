@@ -66,6 +66,7 @@ export class MeteorRoom {
   private async start(): Promise<void> {
     const signal = this.game.signal;
     this.reset("warm");
+    this.sky.waves = this.game.options.waves;
     this.crew.reset();
     const ready = await this.warm();
     if (signal.aborted) return;
@@ -74,7 +75,7 @@ export class MeteorRoom {
       this.end(null);
       return;
     }
-    const match = new Match(this.sky, this.pools(), this.game.options.waves, this.host());
+    const match = new Match(this.sky, this.pools(), this.host());
     match.begin(this.game.now());
     this.run(match);
   }
@@ -85,7 +86,7 @@ export class MeteorRoom {
       this.end(saved.phase === "won" ? "win" : "loss");
       return;
     }
-    const match = new Match(saved, this.pools(), this.game.options.waves, this.host());
+    const match = new Match(saved, this.pools(), this.host());
     match.resume(this.game.now());
     this.run(match);
   }

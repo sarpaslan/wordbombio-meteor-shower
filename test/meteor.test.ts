@@ -78,16 +78,20 @@ function stub(fields: Record<string, unknown> = {}): object {
 function loadClient(sid: string) {
   const listeners = new Map<string, Listener>();
   const listen = (name: string, listener: Listener) => void listeners.set(name, listener);
+  const frames: ((ms: number) => void)[] = [];
   const client = {
     alive: [] as string[],
+    hud: null as { wave?: unknown; waves?: unknown } | null,
+    frame: () => frames.shift()?.(1000),
     state: (state: unknown) => listeners.get("state")?.(JSON.parse(JSON.stringify(state))),
     verdict: (word: string) => listeners.get("verdict")?.({ word, valid: true }),
   };
   const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener) };
   const page = stub();
   const rocks = stub({ prune: (ids: Iterable<string>) => void (client.alive = [...ids].sort()) });
+  const hud = stub({ update: (shown: { wave?: unknown; waves?: unknown }) => void (client.hud = shown) });
   const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-  const context = { wb, performance, clamp, requestAnimationFrame: () => 0, document: page, window: page, Pix: page, Stage: page, City: page, Turrets: page, Typing: page, Fx: page, Sound: page, Hud: page, Rocks: rocks };
+  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document: page, window: page, Pix: page, Stage: page, City: page, Turrets: page, Typing: page, Fx: page, Sound: page, Hud: hud, Rocks: rocks };
   vm.runInContext(readFileSync(new URL("../client/js/main.js", import.meta.url), "utf8"), vm.createContext(context));
   return client;
 }
@@ -113,6 +117,17 @@ test("the crew loses when the city falls, with its scores", async () => {
   t.advance(END_DELAY_MS);
   assert.deepEqual(t.result, { ranking: ["s1"], outcome: "loss", scores: { s1: 0 } });
   assert.deepEqual(t.errors, []);
+});
+
+test("the match keeps its wave total in the state, so the client counts waves to it on a game server without options", async () => {
+  const t = open([{ name: "Ann" }], { waves: 10 });
+  await play(t);
+  assert.equal(t.game.state.waves, 10);
+  t.advance(CALM_MS.first + 1000);
+  const client = loadClient("s1");
+  client.state(t.game.state);
+  client.frame();
+  assert.deepEqual([client.hud?.wave, client.hud?.waves], [1, 10]);
 });
 
 test("the difficulty option shifts the window each tier rolls from, with 2 to 3 letters for easy and mid and up to 4 for hard", async () => {

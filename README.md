@@ -52,7 +52,7 @@ The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they mov
 
 ## Options
 
-Hosts pick these in room settings before a match. The waiting screen shows both, and the wave counter shows how far you are (`wave 3/15`).
+Hosts pick these in room settings before a match. The waiting screen shows both from `wb.options`. A match keeps its wave total in the state, and the wave counter shows how far you are from there (`wave 3/15`), so it works on a game server without options too.
 
 | Option | |
 |---|---|
@@ -105,6 +105,7 @@ State, seen by everyone:
 |---|---|
 | `phase` | `wait`, `warm`, `calm`, `wave`, `over` (the city fell) or `won` |
 | `wave` | The wave number |
+| `waves` | The running match's wave total |
 | `boss` | The current or next wave is a boss wave |
 | `next` | When the next wave starts, on the shared clock |
 | `left` | Meteors still to spawn this wave |

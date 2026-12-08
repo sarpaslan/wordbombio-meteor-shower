@@ -29,7 +29,6 @@ export class Match {
   constructor(
     private readonly sky: Sky,
     private readonly pools: Pools,
-    private readonly waves: number,
     private readonly host: MatchHost,
     private readonly rng: Rng = Math.random,
   ) {
@@ -105,7 +104,7 @@ export class Match {
     const heal = Math.min(SHIELD.clearHeal, SHIELD.max - this.sky.shield);
     this.sky.shield += heal;
     this.host.emit("clear", { n: this.sky.wave, heal });
-    if (this.sky.wave >= this.waves) this.finish("won");
+    if (this.sky.wave >= this.sky.waves) this.finish("won");
     else this.calm(now, CALM_MS.between);
   }
 
