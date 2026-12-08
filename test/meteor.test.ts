@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { WordBombError, type OptionValues } from "@wordbombio/sdk";
+import vm from "node:vm";
+import { solves, WordBombError, type OptionValues } from "@wordbombio/sdk";
 import { createTestGame, createTestWords, type TestPlayer, type TestWords, type TestWordsOptions } from "@wordbombio/sdk/testing";
 import { options, type Difficulty, type Game } from "../src/options.js";
 import { MeteorRoom } from "../src/room.js";
@@ -61,6 +63,34 @@ const bigDictionary = () => createTestWords({ syllables: lettered });
 const spent = (): never => {
   throw new WordBombError("QUOTA_SPENT", "the daily syllables quota is spent");
 };
+
+type Listener = (data: unknown) => void;
+
+function stub(fields: Record<string, unknown> = {}): object {
+  const own = new Map(Object.entries(fields));
+  const self: object = new Proxy(() => self, {
+    get: (_, key) => (typeof key === "string" && own.has(key) ? own.get(key) : key === Symbol.toPrimitive ? () => 0 : self),
+    set: () => true,
+  });
+  return self;
+}
+
+function loadClient(sid: string) {
+  const listeners = new Map<string, Listener>();
+  const listen = (name: string, listener: Listener) => void listeners.set(name, listener);
+  const client = {
+    alive: [] as string[],
+    state: (state: unknown) => listeners.get("state")?.(JSON.parse(JSON.stringify(state))),
+    verdict: (word: string) => listeners.get("verdict")?.({ word, valid: true }),
+  };
+  const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener) };
+  const page = stub();
+  const rocks = stub({ prune: (ids: Iterable<string>) => void (client.alive = [...ids].sort()) });
+  const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+  const context = { wb, performance, clamp, requestAnimationFrame: () => 0, document: page, window: page, Pix: page, Stage: page, City: page, Turrets: page, Typing: page, Fx: page, Sound: page, Hud: page, Rocks: rocks };
+  vm.runInContext(readFileSync(new URL("../client/js/main.js", import.meta.url), "utf8"), vm.createContext(context));
+  return client;
+}
 
 test("the crew wins by clearing every wave, and the end carries everyone's scores", async () => {
   const t = open([{ name: "Ann" }, { name: "Bob" }], { waves: 5 });
@@ -151,35 +181,42 @@ test("a match is called off when a spent quota leaves every tier empty", async (
   assert.deepEqual(new Set(words.errors.map((e) => (e as WordBombError).code)), new Set(["QUOTA_SPENT"]));
 });
 
-test("a word hits the meteors whose syllable it holds, and misses the rest", async () => {
-  const t = open([{ name: "Ann" }]);
+test("a word hits every meteor whose syllable sits anywhere in it, as the client predicts, and misses the rest", async () => {
+  const words = createTestWords({ syllables: () => ["TER", "ION", "QUA"].map((syllable) => ({ syllable, count: 100 })) });
+  const t = open([{ name: "Ann" }], {}, words);
   await play(t);
-  await advanceUntil(t, () => Object.keys(t.game.state.rocks).length >= 2);
-  const [[id, target], [otherId, other]] = Object.entries(t.game.state.rocks);
-  const hit = `${target.s}QQ`;
-  const miss = "QQQQ";
-  assert.ok(!hit.includes(other.s) && !miss.includes(other.s));
+  const onScreen = () => Object.values(t.game.state.rocks).map((rock) => rock.s).sort().join(" ");
+  await advanceUntil(t, () => onScreen() === "ION QUA TER");
+  const idOf = (syllable: string) => Object.keys(t.game.state.rocks).find((id) => t.game.state.rocks[id].s === syllable) ?? "";
+  const [ter, ion, qua] = [idOf("TER"), idOf("ION"), idOf("QUA")];
+  const quaHp = t.game.state.rocks[qua].h;
 
-  t.submit("s1", hit);
+  const client = loadClient("s1");
+  client.state(t.game.state);
+  assert.deepEqual(client.alive, [ter, ion, qua].sort());
+  client.verdict("INTERNATIONAL");
+  assert.deepEqual(client.alive, [qua]);
+
+  t.submit("s1", "international");
   const zap = t.events.find((e) => e.name === "zap")?.data as { b: string; w: string; h: [string, number][] } | undefined;
-  assert.deepEqual([zap?.b, zap?.w, zap?.h.map(([rockId, hp]) => [rockId, hp])], ["s1", hit, [[id, 0]]]);
-  assert.equal(t.game.state.rocks[id], undefined);
-  assert.equal(t.game.state.rocks[otherId]?.h, 1);
+  assert.deepEqual([zap?.b, zap?.w], ["s1", "INTERNATIONAL"]);
+  assert.deepEqual(new Map(zap?.h.map(([id, hp]) => [id, hp])), new Map([[ter, 0], [ion, 0]]));
+  assert.deepEqual(Object.keys(t.game.state.rocks), [qua]);
   assert.ok(t.game.state.turrets.s1.s > 0);
   assert.equal(t.view("s1")?.streak, 1);
 
-  t.submit("s1", miss);
-  t.submit("s1", hit);
+  t.submit("s1", "QQQQ");
+  t.submit("s1", "INTERNATIONAL");
   t.submit("s1", "QQQZ", { valid: false });
   assert.deepEqual(
     t.events.filter((e) => e.name === "nope"),
     [
-      { name: "nope", data: { w: miss, r: "miss" }, to: ["s1"] },
-      { name: "nope", data: { w: hit, r: "used" }, to: ["s1"] },
+      { name: "nope", data: { w: "QQQQ", r: "miss" }, to: ["s1"] },
+      { name: "nope", data: { w: "INTERNATIONAL", r: "used" }, to: ["s1"] },
       { name: "nope", data: { w: "QQQZ", r: "word" }, to: ["s1"] },
     ],
   );
-  assert.equal(t.game.state.rocks[otherId]?.h, 1);
+  assert.equal(t.game.state.rocks[qua]?.h, quaHp);
   assert.equal(t.view("s1")?.streak, 0);
 });
 
