@@ -245,6 +245,11 @@
     refreshDock();
   });
 
+  function settings() {
+    const difficulty = str(wb.options.difficulty);
+    return difficulty ? `${difficulty} difficulty` : "";
+  }
+
   function aim() {
     const me = mySid();
     return {
@@ -277,7 +282,7 @@
     Turrets.draw(sky.turrets, mySid(), time);
     Fx.drawOver();
     Pix.cam(0, 0);
-    Hud.update({ ...sky, rocks: sky.rocks.length, now, ready, started: wb.started, online: wb.online, seated: seated() });
+    Hud.update({ ...sky, rocks: sky.rocks.length, now, ready, started: wb.started, online: wb.online, seated: seated(), info: settings() });
     Hud.draw(time);
     Pix.swap(Fx.palette());
     Pix.show();

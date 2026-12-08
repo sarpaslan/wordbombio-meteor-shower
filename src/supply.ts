@@ -1,5 +1,6 @@
 import type { SyllablePool, Words } from "@wordbombio/sdk";
-import { BANDS, POOL_SIZE, TIER_BAND, type Tier } from "./tuning.js";
+import type { Difficulty } from "./options.js";
+import { BANDS, POOL_SIZE, SHIFT, TIER_BAND, type Tier } from "./tuning.js";
 
 export type Pools = Record<Tier, SyllablePool>;
 
@@ -10,8 +11,9 @@ export class Supply {
     this.bands = BANDS.map((difficulty) => words.pool({ difficulty, size: POOL_SIZE }));
   }
 
-  pools(): Pools {
-    return { easy: this.bands[TIER_BAND.easy], mid: this.bands[TIER_BAND.mid], hard: this.bands[TIER_BAND.hard] };
+  pools(difficulty: Difficulty): Pools {
+    const band = (tier: Tier) => this.bands[Math.min(Math.max(TIER_BAND[tier] + SHIFT[difficulty], 0), this.bands.length - 1)];
+    return { easy: band("easy"), mid: band("mid"), hard: band("hard") };
   }
 }
 

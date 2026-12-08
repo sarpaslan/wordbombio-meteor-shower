@@ -1,3 +1,5 @@
+import type { Difficulty } from "./options.js";
+
 export const TICK_MS = 50;
 export const END_DELAY_MS = 2600;
 export const END_RETRY_MS = 3000;
@@ -63,8 +65,11 @@ export const BANDS: readonly [number, number][] = [
   [0, 0.5],
   [0.5, 0.75],
   [0.75, 0.9],
+  [0.9, 1],
 ];
 
 export const TIER_BAND: Record<Tier, number> = { easy: 0, mid: 1, hard: 2 };
+
+export const SHIFT: Record<Difficulty, number> = { easy: -1, normal: 0, hard: 1 };
 
 export const POOL_SIZE = 64;

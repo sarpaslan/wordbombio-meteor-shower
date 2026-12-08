@@ -1,9 +1,10 @@
-import { WordBombError, type HostedGame, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
+import { WordBombError, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
 import { field, typedWord } from "./coerce.js";
 import { Crew } from "./crew.js";
 import { Match, type MatchHost } from "./match.js";
+import type { Game } from "./options.js";
 import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
-import { warmUp, type Supply } from "./supply.js";
+import { warmUp, type Pools, type Supply } from "./supply.js";
 import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
 
 export class MeteorRoom {
@@ -13,7 +14,7 @@ export class MeteorRoom {
   private saved: Sky | null;
 
   constructor(
-    private readonly game: HostedGame,
+    private readonly game: Game,
     private readonly supply: Supply,
   ) {
     this.crew = new Crew(game);
@@ -28,11 +29,16 @@ export class MeteorRoom {
     game.on("input", ({ player, name, data }) => this.input(player, name, data));
     game.on("submit", (submit) => this.submit(submit));
     game.on("languages", () => this.warm());
+    game.on("options", () => this.warm());
     void this.warm();
   }
 
+  private pools(): Pools {
+    return this.supply.pools(this.game.options.difficulty);
+  }
+
   private warm(): Promise<boolean> {
-    return warmUp(this.supply.pools(), this.game.languages);
+    return warmUp(this.pools(), this.game.languages);
   }
 
   private use(sky: Sky): void {
@@ -64,7 +70,7 @@ export class MeteorRoom {
       this.end([]);
       return;
     }
-    const match = new Match(this.sky, this.supply.pools(), this.host());
+    const match = new Match(this.sky, this.pools(), this.host());
     match.begin(this.game.now());
     this.run(match);
   }
@@ -75,7 +81,7 @@ export class MeteorRoom {
       this.end(this.crew.ranking());
       return;
     }
-    const match = new Match(saved, this.supply.pools(), this.host());
+    const match = new Match(saved, this.pools(), this.host());
     match.resume(this.game.now());
     this.run(match);
   }

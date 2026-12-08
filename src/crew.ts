@@ -1,5 +1,6 @@
-import type { HostedGame, HostedPlayer } from "@wordbombio/sdk";
+import type { HostedPlayer } from "@wordbombio/sdk";
 import { clean } from "./coerce.js";
+import type { Game } from "./options.js";
 import { newMe, readMe, type Me, type Turret } from "./sky.js";
 import { HIT, WORD } from "./tuning.js";
 
@@ -10,7 +11,7 @@ export class Crew {
   private readonly saved = new Map<string, Turret>();
   private order = 0;
 
-  constructor(private readonly game: HostedGame) {}
+  constructor(private readonly game: Game) {}
 
   get size(): number {
     return this.pilots.size;

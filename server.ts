@@ -1,11 +1,12 @@
 import { WordBomb } from "@wordbombio/sdk";
+import { options, type Game } from "./src/options.js";
 import { MeteorRoom } from "./src/room.js";
 import { Supply } from "./src/supply.js";
 
 const bot = await WordBomb.connect();
 const supply = new Supply(bot.words);
 
-bot.mode({ client: new URL("./client", import.meta.url), watch: process.argv.includes("--watch") }, (game) => {
+bot.mode({ client: new URL("./client", import.meta.url), watch: process.argv.includes("--watch"), options }, (game: Game) => {
   console.log(`[meteor] hosting room ${game.key}`);
   new MeteorRoom(game, supply);
 });

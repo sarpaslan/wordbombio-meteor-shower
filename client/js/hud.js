@@ -6,6 +6,7 @@ const Hud = (() => {
   const BADGE = Pix.sprite(["5555555", "5665555", "5655555", "5555555", ".55555.", "..555..", "...5..."]);
   let status = "";
   let urgent = false;
+  let info = "";
   let wave = "";
   let boss = false;
   let left = "";
@@ -62,6 +63,7 @@ const Hud = (() => {
   return {
     update(v) {
       [status, urgent] = read(v);
+      info = v.ready && (!v.started || v.phase === "warm") ? v.info : "";
       const playing = v.started && v.wave > 0 && v.phase !== "warm";
       wave = playing ? `wave ${v.wave}` : "";
       boss = playing && v.boss && v.phase === "wave";
@@ -78,6 +80,7 @@ const Hud = (() => {
         const half = Font.width(status, Font.MINI) / 2;
         Font.draw(status, Stage.w / 2, half > Stage.w / 2 - used ? 23 : 13, Font.MINI, urgent ? C.red : C.cream, C.ink, 0.5);
       }
+      if (info) Font.draw(info, Stage.w / 2, 23, Font.MINI, C.sand, C.ink, 0.5);
       drawShield(time);
       Pix.cam(Fx.shakeX, Fx.shakeY);
       Typing.draw(time, streak);
