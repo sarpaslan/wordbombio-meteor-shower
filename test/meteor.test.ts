@@ -105,6 +105,7 @@ test("the crew wins by clearing every wave, and the end carries everyone's score
   const scores = { s1: t.game.state.turrets.s1.s, s2: t.game.state.turrets.s2.s };
   assert.ok(scores.s1 > 0 && scores.s2 > 0);
   t.advance(END_DELAY_MS);
+  await t.settle();
   assert.deepEqual(t.result, { ranking: scores.s1 >= scores.s2 ? ["s1", "s2"] : ["s2", "s1"], outcome: "win", scores });
   assert.deepEqual(t.errors, []);
 });
@@ -115,6 +116,7 @@ test("the crew loses when the city falls, with its scores", async () => {
   await advanceUntil(t, () => t.game.state.phase === "over");
   assert.ok(t.events.some((e) => e.name === "fall"));
   t.advance(END_DELAY_MS);
+  await t.settle();
   assert.deepEqual(t.result, { ranking: ["s1"], outcome: "loss", scores: { s1: 0 } });
   assert.deepEqual(t.errors, []);
 });
