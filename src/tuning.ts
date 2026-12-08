@@ -68,7 +68,11 @@ export const BANDS: readonly [number, number][] = [
   [0.9, 1],
 ];
 
-export const TIER_BAND: Record<Tier, number> = { easy: 0, mid: 1, hard: 2 };
+export const TIERS: Record<Tier, { band: number; length: [number, number] }> = {
+  easy: { band: 0, length: [2, 3] },
+  mid: { band: 1, length: [2, 3] },
+  hard: { band: 2, length: [2, 4] },
+};
 
 export const SHIFT: Record<Difficulty, number> = { easy: -1, normal: 0, hard: 1 };
 

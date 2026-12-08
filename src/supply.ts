@@ -1,19 +1,28 @@
 import type { SyllablePool, Words } from "@wordbombio/sdk";
 import type { Difficulty } from "./options.js";
-import { BANDS, POOL_SIZE, SHIFT, TIER_BAND, type Tier } from "./tuning.js";
+import { BANDS, POOL_SIZE, SHIFT, TIERS, type Tier } from "./tuning.js";
 
 export type Pools = Record<Tier, SyllablePool>;
 
 export class Supply {
-  private readonly bands: SyllablePool[];
+  private readonly made = new Map<string, SyllablePool>();
 
-  constructor(words: Words) {
-    this.bands = BANDS.map((difficulty) => words.pool({ difficulty, size: POOL_SIZE }));
-  }
+  constructor(private readonly words: Words) {}
 
   pools(difficulty: Difficulty): Pools {
-    const band = (tier: Tier) => this.bands[Math.min(Math.max(TIER_BAND[tier] + SHIFT[difficulty], 0), this.bands.length - 1)];
-    return { easy: band("easy"), mid: band("mid"), hard: band("hard") };
+    return { easy: this.pool("easy", difficulty), mid: this.pool("mid", difficulty), hard: this.pool("hard", difficulty) };
+  }
+
+  private pool(tier: Tier, difficulty: Difficulty): SyllablePool {
+    const { band, length } = TIERS[tier];
+    const range = BANDS[Math.min(Math.max(band + SHIFT[difficulty], 0), BANDS.length - 1)];
+    const key = `${range} ${length}`;
+    let pool = this.made.get(key);
+    if (!pool) {
+      pool = this.words.pool({ difficulty: range, length, size: POOL_SIZE });
+      this.made.set(key, pool);
+    }
+    return pool;
   }
 }
 

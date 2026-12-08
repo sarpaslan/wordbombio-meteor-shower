@@ -59,7 +59,7 @@ Hosts pick these in room settings before a match. The waiting screen shows both,
 | Difficulty | `easy`, `normal` (default) or `hard`: which syllables the meteors carry |
 | Waves | How many waves to survive, 5 to 50 in steps of 5, 15 by default. Every 5th wave is a boss, so a match always ends on one |
 
-Syllables are 2 to 4 letters, ranked by Word Bomb's difficulty from 0 (the most common) to 1 (the rarest), the same rank in every language. The mode rolls from four windows: 0 to 0.5 is the easy common end, 0.5 to 0.75 plays like Word Bomb's usual prompts, 0.75 to 0.9 is hard, and past 0.9 is for experts. Each meteor tier rolls from one window. On `normal` the easy tier (big meteors, bosses and early small ones) rolls from the first, the mid tier from the second and the hard tier from the third. `hard` moves every tier one window up, and `easy` one down, with the easy tier staying on the first.
+Easy and mid tier syllables are 2 or 3 letters, and hard ones 2 to 4. Within those lengths they're ranked by Word Bomb's difficulty from 0 (the most common) to 1 (the rarest), the same rank in every language. The mode rolls from four windows: 0 to 0.5 is the easy common end, 0.5 to 0.75 plays like Word Bomb's usual prompts, 0.75 to 0.9 is hard, and past 0.9 is for experts. Each meteor tier rolls from one window. On `normal` the easy tier (big meteors, bosses and early small ones) rolls from the first, the mid tier from the second and the hard tier from the third. `hard` moves every tier one window up, and `easy` one down, with the easy tier staying on the first.
 
 ## How the code is laid out
 
@@ -73,7 +73,7 @@ The server owns the whole game. The client only draws it and sends what players 
 | `src/match.ts` | The simulation: waves, spawns, hits and impacts |
 | `src/waves.ts` | Wave plans and difficulty curves |
 | `src/crew.ts` | Turrets, scores, streaks and each player's private view |
-| `src/supply.ts` | One `bot.words.pool` per difficulty window, and the window each tier rolls from at each difficulty |
+| `src/supply.ts` | One `bot.words.pool` per difficulty window and syllable length, and the ones each tier rolls from at each difficulty |
 | `src/sky.ts` | The state shape, and reading it back after a restart |
 | `src/coerce.ts` | Cleans up anything that comes from players |
 | `src/tuning.ts` | Every number worth tweaking |
@@ -85,7 +85,7 @@ A few things worth knowing:
 - Meteors go out once, as a spawn time and a path. Times are on the shared clock (`game.now()` on the server, `wb.now()` in the client), so every client animates the meteors at 60 fps and the server never sends positions.
 - Rocks and turrets are objects keyed by id, so a spawn, hit or kill goes out as a tiny patch.
 - The game loop runs on `game.every` and the end of the game on `game.after`, so both stop on their own when the match ends.
-- Syllables come from pools the whole process shares, one per window. Each keeps 64 rolls per language and refills 32 at a time in the background. A full room's late waves spawn up to about six meteors a second, spread over three tiers, so the 32 left when a refill starts last several seconds, plenty for one call. The pools skip recent repeats and back off on errors by themselves, the match skips syllables already on screen, and a tier whose window has nothing queued borrows from the next one.
+- Syllables come from pools the whole process shares, one per window and length. Each keeps 64 rolls per language and refills 32 at a time in the background. A full room's late waves spawn up to about six meteors a second, spread over three tiers, so the 32 left when a refill starts last several seconds, plenty for one call. The pools skip recent repeats and back off on errors by themselves, the match skips syllables already on screen, and a tier whose window has nothing queued borrows from the next one.
 - The room warms the pools for `game.languages` as soon as it opens, again when that list changes (`languages`) or the host picks another difficulty (`options`), and starts the match once every seated language has syllables, or calls it off. In a room with several languages each meteor rolls in a random seated player's language, so everyone gets their share of meteors they can hit.
 - A word hits a meteor when the SDK's `solves(word, syllable)` says so, and the client predicts with `wb.solves`, the same rule. Words already used this match are in `game.used`, which lives in memory, so a restart mid-match forgets them.
 - The match ends with `game.end({ ranking, outcome, scores })`, or `game.abort()` when nobody is left to rank. When that fails with `GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT` it tries again a few seconds later, and gives up on anything else.

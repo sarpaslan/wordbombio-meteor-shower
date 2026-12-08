@@ -86,23 +86,25 @@ test("the crew loses when the city falls, with its scores", async () => {
   assert.deepEqual(t.errors, []);
 });
 
-test("the difficulty option shifts the window each tier rolls from", async () => {
+test("the difficulty option shifts the window each tier rolls from, with 2 to 3 letters for easy and mid and up to 4 for hard", async () => {
   const tiers: Record<Difficulty, Record<Tier, number>> = {
     easy: { easy: 0, mid: 0, hard: 1 },
     normal: { easy: 0, mid: 1, hard: 2 },
     hard: { easy: 1, mid: 2, hard: 3 },
   };
+  const lengths: Record<Tier, string> = { easy: "2-3", mid: "2-3", hard: "2-4" };
   for (const difficulty of ["easy", "normal", "hard"] as const) {
     const pools = new Supply(createTestWords()).pools(difficulty);
     await Promise.all(Object.values(pools).map((pool) => pool.ready("en-US")));
-    const window = (tier: Tier) => windowOf(pools[tier].take("en-US")?.syllable ?? "");
-    assert.deepEqual({ easy: window("easy"), mid: window("mid"), hard: window("hard") }, tiers[difficulty], difficulty);
+    const rolledFrom = (tier: Tier) => windowOf(pools[tier].take("en-US")?.syllable ?? "");
+    assert.deepEqual({ easy: rolledFrom("easy"), mid: rolledFrom("mid"), hard: rolledFrom("hard") }, tiers[difficulty], difficulty);
 
     const words = createTestWords();
     const t = open([{ name: "Ann" }], { difficulty }, words);
     await play(t);
-    const windows = asked(words).map((query) => BANDS.findIndex(([min]) => min === query.difficulty?.[0]));
-    assert.deepEqual(new Set(windows), new Set(Object.values(tiers[difficulty])), difficulty);
+    const queries = asked(words).map((query) => `${BANDS.findIndex(([min]) => min === query.difficulty?.[0])} ${query.length?.join("-")}`);
+    const tierQueries = (["easy", "mid", "hard"] as const).map((tier) => `${tiers[difficulty][tier]} ${lengths[tier]}`);
+    assert.deepEqual(new Set(queries), new Set(tierQueries), difficulty);
     t.advance(CALM_MS.first + 3000);
     const firstWave = Object.values(t.game.state.rocks).map((rock) => windowOf(rock.s));
     assert.ok(firstWave.length > 0);
