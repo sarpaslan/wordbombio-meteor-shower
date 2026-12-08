@@ -37,7 +37,7 @@ npm test
 npm run typecheck
 ```
 
-The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows and lengths, a window that can't roll, a quota that runs out mid-match, hits wherever the syllable sits in a word, matching what the client predicts, misses, players leaving, and warm-up per language.
+The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows and lengths, a window that can't roll, a spent quota when the only one left playing sat down after it ran out, hits wherever the syllable sits in a word, matching what the client predicts, misses, players leaving, and warm-up per language.
 
 ## How it plays
 

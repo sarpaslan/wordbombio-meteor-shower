@@ -195,17 +195,23 @@ test("a match with nothing to roll is called off", async () => {
   assert.equal(t.result, "aborted");
 });
 
-test("a match is called off when a spent quota leaves every tier empty", async () => {
+test("a match is called off when the quota is spent and the only one still playing has a language the pools know nothing of", async () => {
   let quota = true;
   const words = createTestWords({ syllables: (query) => (quota ? lettered(query) : spent()) });
-  const t = open([{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }, { name: "Di" }], { waves: 50 }, words);
+  const t = open([{ name: "Ann" }], {}, words);
   await play(t);
-  t.advance(CALM_MS.first);
+  t.advance(CALM_MS.first + 1000);
+  assert.ok(Object.keys(t.game.state.rocks).length > 0);
   quota = false;
-  await advanceUntil(t, () => t.result !== null, () => shootEverything(t, ["s1", "s2", "s3", "s4"]));
+  t.join({ name: "Pia", language: "pt-BR" });
+  await t.settle();
+  t.leave("s1");
+  await t.settle();
+  assert.equal(t.result, null);
+  await advanceUntil(t, () => t.result !== null);
   assert.equal(t.result, "aborted");
-  assert.ok(t.events.some((e) => e.name === "wave"));
   assert.ok(!t.events.some((e) => e.name === "fall"));
+  assert.ok(asked(words).some((query) => query.language === "pt-BR"));
   assert.deepEqual(new Set(words.errors.map((e) => (e as WordBombError).code)), new Set(["QUOTA_SPENT"]));
 });
 
