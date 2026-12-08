@@ -1,25 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WordBombError, type OptionValues, type SyllableQuery, type SyllableRoll } from "@wordbombio/sdk";
+import { WordBombError, type OptionValues } from "@wordbombio/sdk";
 import { createTestGame, createTestWords, type TestPlayer, type TestWords } from "@wordbombio/sdk/testing";
 import { options, type Difficulty, type Game } from "../src/options.js";
 import { MeteorRoom } from "../src/room.js";
 import { Supply } from "../src/supply.js";
-import { CALM_MS, END_DELAY_MS, type Tier } from "../src/tuning.js";
+import { BANDS, CALM_MS, END_DELAY_MS, type Tier } from "../src/tuning.js";
 
 type Meteor = ReturnType<typeof open>;
 
 function open(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = createTestWords()) {
   const supply = new Supply(words);
-  return createTestGame((game: Game) => new MeteorRoom(game, supply), { players, options: { defs: options, values } });
+  return createTestGame((game: Game) => new MeteorRoom(game, supply), { players, options: { defs: options, values }, words });
 }
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
-
 async function play(t: Meteor): Promise<void> {
-  await settle();
+  await t.settle();
   t.start();
-  await settle();
+  await t.settle();
 }
 
 function advanceUntil(t: Meteor, done: () => boolean, each: () => void = () => {}): void {
@@ -42,15 +40,23 @@ function shootEverything(t: Meteor, sids: string[]): void {
   for (const rock of Object.values(t.game.state.rocks)) t.submit(sids[shots % sids.length] ?? "s1", longWord(rock.s));
 }
 
-const asked = (words: TestWords) => words.calls.map((call) => call.query as SyllableQuery);
+const asked = (words: TestWords) => words.calls.flatMap((call) => (call.op === "syllables" ? [call.query] : []));
+
+function windowOf(testSyllable: string): number {
+  const difficulty = ((testSyllable.charCodeAt(2) - 65) * 26 + testSyllable.charCodeAt(3) - 65) / 99;
+  return BANDS.findIndex(([min, max]) => difficulty >= min && difficulty <= max);
+}
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
-function lettered(first: string, n: number, exclude: readonly string[]): SyllableRoll[] {
-  return LETTERS.flatMap((a) => LETTERS.map((b) => first + a + b))
-    .filter((syllable) => !exclude.includes(syllable))
-    .slice(0, n)
-    .map((syllable) => ({ syllable, count: 100 }));
+function bigDictionary(): TestWords {
+  return createTestWords({
+    syllables: ({ language, n, exclude }) =>
+      LETTERS.flatMap((a) => LETTERS.map((b) => `${language.slice(0, 2).toUpperCase()}${a}${b}`))
+        .filter((syllable) => !exclude.includes(syllable))
+        .slice(0, n)
+        .map((syllable) => ({ syllable, count: 100 })),
+  });
 }
 
 const spent = (): never => {
@@ -81,24 +87,24 @@ test("the crew loses when the city falls, with its scores", async () => {
 });
 
 test("the difficulty option shifts the window each tier rolls from", async () => {
-  const prefix: Record<string, string> = { "0": "E", "0.5": "M", "0.75": "H", "0.9": "X" };
-  const tiers: Record<Difficulty, Record<Tier, string>> = {
-    easy: { easy: "E", mid: "E", hard: "M" },
-    normal: { easy: "E", mid: "M", hard: "H" },
-    hard: { easy: "M", mid: "H", hard: "X" },
+  const tiers: Record<Difficulty, Record<Tier, number>> = {
+    easy: { easy: 0, mid: 0, hard: 1 },
+    normal: { easy: 0, mid: 1, hard: 2 },
+    hard: { easy: 1, mid: 2, hard: 3 },
   };
   for (const difficulty of ["easy", "normal", "hard"] as const) {
-    const words = createTestWords({ syllables: ({ difficulty: window, n, exclude }) => lettered(prefix[String(window?.[0])] ?? "?", n, exclude) });
-    const pools = new Supply(words).pools(difficulty);
+    const pools = new Supply(createTestWords()).pools(difficulty);
     await Promise.all(Object.values(pools).map((pool) => pool.ready("en-US")));
-    const first = (tier: Tier) => pools[tier].take("en-US")?.syllable[0];
-    assert.deepEqual({ easy: first("easy"), mid: first("mid"), hard: first("hard") }, tiers[difficulty], difficulty);
+    const window = (tier: Tier) => windowOf(pools[tier].take("en-US")?.syllable ?? "");
+    assert.deepEqual({ easy: window("easy"), mid: window("mid"), hard: window("hard") }, tiers[difficulty], difficulty);
 
+    const words = createTestWords();
     const t = open([{ name: "Ann" }], { difficulty }, words);
     await play(t);
-    assert.deepEqual(new Set(asked(words).map((query) => prefix[String(query.difficulty?.[0])])), new Set(Object.values(tiers[difficulty])), difficulty);
+    const windows = asked(words).map((query) => BANDS.findIndex(([min]) => min === query.difficulty?.[0]));
+    assert.deepEqual(new Set(windows), new Set(Object.values(tiers[difficulty])), difficulty);
     t.advance(CALM_MS.first + 3000);
-    const firstWave = Object.values(t.game.state.rocks).map((rock) => rock.s[0]);
+    const firstWave = Object.values(t.game.state.rocks).map((rock) => windowOf(rock.s));
     assert.ok(firstWave.length > 0);
     assert.deepEqual(new Set(firstWave), new Set([tiers[difficulty].easy]), `${difficulty}: the first wave is all easy tier`);
   }
@@ -107,20 +113,21 @@ test("the difficulty option shifts the window each tier rolls from", async () =>
 test("changing the difficulty between matches warms the new windows", async () => {
   const words = createTestWords();
   const t = open([{ name: "Ann" }], {}, words);
-  await settle();
+  await t.settle();
   const expert = () => asked(words).some((query) => query.difficulty?.[0] === 0.9);
   assert.equal(expert(), false);
   t.setOptions({ difficulty: "hard" });
-  await settle();
+  await t.settle();
   assert.equal(expert(), true);
 });
 
 test("a tier whose window can't roll borrows from the next one", async () => {
-  const words = createTestWords({ syllables: ({ difficulty, n, exclude }) => (difficulty?.[0] === 0 ? spent() : lettered("M", n, exclude)) });
+  const real = createTestWords();
+  const words = createTestWords({ syllables: (query) => (query.difficulty?.[0] === 0 ? spent() : real.syllables(query)) });
   const t = open([{ name: "Ann" }], {}, words);
   await play(t);
   t.advance(CALM_MS.first + 1000);
-  assert.deepEqual(Object.values(t.game.state.rocks).map((rock) => rock.s[0]), ["M"]);
+  assert.deepEqual(Object.values(t.game.state.rocks).map((rock) => windowOf(rock.s)), [1]);
   assert.deepEqual(words.errors.map((e) => (e as WordBombError).code), ["QUOTA_SPENT"]);
 });
 
@@ -186,24 +193,24 @@ test("the match is aborted when nobody is left to rank", async () => {
 });
 
 test("pools warm for every seated language before the match and when a new one sits down, and meteors follow how many play each", async () => {
-  const words = createTestWords({ syllables: ({ language, n, exclude }) => lettered(language[0]?.toUpperCase() ?? "?", n, exclude) });
+  const words = bigDictionary();
   const players = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }, { name: "Eli", language: "fr-FR" }, { name: "Cat", language: "de-DE", spectating: true }];
   const t = open(players, {}, words);
-  await settle();
+  await t.settle();
   const languages = () => new Set(asked(words).map((query) => query.language));
   assert.deepEqual(languages(), new Set(["en-US", "fr-FR"]));
   t.join({ name: "Pia", language: "pt-BR" });
-  await settle();
+  await t.settle();
   assert.deepEqual(languages(), new Set(["en-US", "fr-FR", "pt-BR"]));
   t.start();
-  await settle();
+  await t.settle();
   const seen = new Map<string, string>();
   advanceUntil(t, () => seen.size >= 200, () => {
-    for (const [id, rock] of Object.entries(t.game.state.rocks)) if (!seen.has(id)) seen.set(id, rock.s[0] ?? "");
+    for (const [id, rock] of Object.entries(t.game.state.rocks)) if (!seen.has(id)) seen.set(id, rock.s.slice(0, 2));
     shootEverything(t, ["s1", "s2", "s3", "s4", "s6"]);
   });
-  const english = [...seen.values()].filter((first) => first === "E").length;
-  assert.deepEqual(new Set(seen.values()), new Set(["E", "F", "P"]));
+  const english = [...seen.values()].filter((tag) => tag === "EN").length;
+  assert.deepEqual(new Set(seen.values()), new Set(["EN", "FR", "PT"]));
   assert.ok(english > 90 && english < 150, `${english} of 200 meteors were English, with 3 of 5 players on it`);
   assert.deepEqual([...t.errors, ...words.errors], []);
 });
