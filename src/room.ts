@@ -3,7 +3,7 @@ import { field, typedWord } from "./coerce.js";
 import { Crew } from "./crew.js";
 import { Match, type MatchHost } from "./match.js";
 import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
-import type { Supply, Syllables } from "./supply.js";
+import { warmUp, type Supply } from "./supply.js";
 import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
 
 export class MeteorRoom {
@@ -27,10 +27,12 @@ export class MeteorRoom {
     game.on("stop", () => this.reset("wait"));
     game.on("input", ({ player, name, data }) => this.input(player, name, data));
     game.on("submit", (submit) => this.submit(submit));
+    game.on("languages", () => this.warm());
+    void this.warm();
   }
 
-  private get syllables(): Syllables {
-    return this.supply.language(this.game.language);
+  private warm(): Promise<boolean> {
+    return warmUp(this.supply.pools(), this.game.languages);
   }
 
   private use(sky: Sky): void {
@@ -55,15 +57,14 @@ export class MeteorRoom {
     const signal = this.game.signal;
     this.reset("warm");
     this.crew.reset();
-    const syllables = this.syllables;
-    const ready = await syllables.ready();
+    const ready = await this.warm();
     if (signal.aborted) return;
     if (!ready) {
-      console.error(`[meteor] ${this.game.key}: no syllables came back for ${syllables.language}, ending the match`);
+      console.error(`[meteor] ${this.game.key}: no syllables came back for ${this.game.languages.join(", ")}, ending the match`);
       this.end([]);
       return;
     }
-    const match = new Match(this.sky, syllables, this.host());
+    const match = new Match(this.sky, this.supply.pools(), this.host());
     match.begin(this.game.now());
     this.run(match);
   }
@@ -74,8 +75,7 @@ export class MeteorRoom {
       this.end(this.crew.ranking());
       return;
     }
-    void this.syllables.ready();
-    const match = new Match(saved, this.syllables, this.host());
+    const match = new Match(saved, this.supply.pools(), this.host());
     match.resume(this.game.now());
     this.run(match);
   }
@@ -91,6 +91,7 @@ export class MeteorRoom {
         this.game.emit(name, data);
       },
       gunners: () => this.crew.size,
+      languages: () => this.game.languages,
       fallen: () => {
         this.game.after(END_DELAY_MS, () => this.end(this.crew.ranking()));
       },

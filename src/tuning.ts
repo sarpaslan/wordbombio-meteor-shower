@@ -59,10 +59,12 @@ export const LANE = { margin: 0.07, bossMargin: 0.24, drift: 0.22, shardDrift: 0
 
 export type Tier = "easy" | "mid" | "hard";
 
-export const TIERS: Record<Tier, { share: [number, number]; length: [number, number] }> = {
-  easy: { share: [1 / 150, 0], length: [2, 3] },
-  mid: { share: [1 / 1000, 1 / 150], length: [2, 3] },
-  hard: { share: [1 / 3000, 1 / 1000], length: [2, 4] },
-};
+export const BANDS: readonly [number, number][] = [
+  [0, 0.5],
+  [0.5, 0.75],
+  [0.75, 0.9],
+];
 
-export const SUPPLY = { batch: 32, low: 12, recent: 200, warmTries: 4, retryMs: 2000, rateRetryMs: 1500, retryMaxMs: 60000 };
+export const TIER_BAND: Record<Tier, number> = { easy: 0, mid: 1, hard: 2 };
+
+export const POOL_SIZE = 64;

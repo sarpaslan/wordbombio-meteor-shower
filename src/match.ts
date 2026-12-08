@@ -1,12 +1,13 @@
 import { solves } from "@wordbombio/sdk";
 import { rockAt, round3, type Rock, type Sky } from "./sky.js";
-import type { Syllables } from "./supply.js";
-import { BOSS, BOSS_KIND, CALM_MS, HIT, KINDS, LANE, SHIELD, SMALL, WAVE } from "./tuning.js";
+import type { Pools } from "./supply.js";
+import { BOSS, BOSS_KIND, CALM_MS, HIT, KINDS, LANE, SHIELD, SMALL, WAVE, type Tier } from "./tuning.js";
 import { bossHp, fallMs, isBossWave, tierFor, wavePlan, type Rng, type Spawn } from "./waves.js";
 
 export interface MatchHost {
   emit(name: string, data: unknown): void;
   gunners(): number;
+  languages(): readonly string[];
   fallen(): void;
 }
 
@@ -26,7 +27,7 @@ export class Match {
 
   constructor(
     private readonly sky: Sky,
-    private readonly syllables: Syllables,
+    private readonly pools: Pools,
     private readonly host: MatchHost,
     private readonly rng: Rng = Math.random,
   ) {
@@ -147,19 +148,22 @@ export class Match {
   }
 
   private wound(rock: Rock, dealt: number, at: { x: number; y: number }, now: number): void {
-    rock.s = this.syllables.take("easy", this.onScreen()) ?? rock.s;
+    rock.s = this.take("easy") ?? rock.s;
     const half = rock.m / 2;
     if (rock.h > half || rock.h + dealt <= half) return;
     for (let i = 0; i < BOSS.shards; i++) this.spawn(SMALL, now, at);
   }
 
-  private onScreen(): Set<string> {
-    return new Set(Object.values(this.sky.rocks).map((rock) => rock.s));
+  private take(tier: Tier): string | null {
+    const languages = this.host.languages();
+    const language = languages[Math.floor(this.rng() * languages.length)];
+    const onScreen = Object.values(this.sky.rocks).map((rock) => rock.s);
+    return this.pools[tier].take(language, onScreen)?.syllable ?? null;
   }
 
   private spawn(kind: number, now: number, from?: { x: number; y: number }): boolean {
     const wave = this.sky.wave;
-    const s = this.syllables.take(tierFor(kind, wave, this.rng), this.onScreen());
+    const s = this.take(tierFor(kind, wave, this.rng));
     if (!s) return false;
     const margin = kind === BOSS_KIND ? LANE.bossMargin : LANE.margin;
     const x = from?.x ?? margin + this.rng() * (1 - 2 * margin);
