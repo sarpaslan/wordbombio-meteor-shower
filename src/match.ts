@@ -11,8 +11,6 @@ export interface MatchHost {
   over(outcome: "win" | "loss"): void;
 }
 
-export type Shot = { points: number } | "miss";
-
 type Hit = [id: string, hp: number, kind: number, x: number, y: number];
 
 const FALLBACK: Record<Tier, readonly Tier[]> = { easy: ["easy", "mid", "hard"], mid: ["mid", "easy", "hard"], hard: ["hard", "mid", "easy"] };
@@ -62,10 +60,10 @@ export class Match {
     }
   }
 
-  fire(sid: string, word: string, now: number): Shot {
+  fire(sid: string, word: string, now: number): { points: number } | null {
     const sky = this.sky;
     const targets = Object.entries(sky.rocks).filter(([, rock]) => solves(word, rock.s));
-    if (!targets.length) return "miss";
+    if (!targets.length) return null;
     const damage = damageOf(word);
     const hits: Hit[] = [];
     let points = 0;
@@ -130,15 +128,11 @@ export class Match {
       sky.shield = Math.max(0, sky.shield - harm);
       this.host.emit("boom", { id, k: rock.k, x: rock.e, d: harm });
       if (sky.shield <= 0) {
-        this.fall(now);
+        this.host.emit("fall", { n: sky.wave });
+        this.finish("over");
         return;
       }
     }
-  }
-
-  private fall(now: number): void {
-    this.host.emit("fall", { n: this.sky.wave });
-    this.finish("over");
   }
 
   private finish(phase: "over" | "won"): void {

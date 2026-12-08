@@ -126,13 +126,16 @@ export class MeteorRoom {
     const match = this.match;
     if (!match?.live || !this.crew.has(player.sid)) return;
     this.crew.type(player.sid, "");
-    const shot = !valid || Array.from(word).length < WORD.min ? "word" : this.game.used.has(word) ? "used" : match.fire(player.sid, word, this.game.now());
-    if (typeof shot !== "string") {
-      this.game.used.add(word);
-      this.crew.credit(player.sid, word, shot.points);
-      return;
-    }
-    this.crew.miss(player.sid);
-    this.game.emit("nope", { w: word, r: shot }, { to: player.sid });
+    if (!valid || Array.from(word).length < WORD.min) return this.nope(player.sid, word, "word");
+    if (this.game.used.has(word)) return this.nope(player.sid, word, "used");
+    const shot = match.fire(player.sid, word, this.game.now());
+    if (!shot) return this.nope(player.sid, word, "miss");
+    this.game.used.add(word);
+    this.crew.credit(player.sid, word, shot.points);
+  }
+
+  private nope(sid: string, word: string, reason: "word" | "used" | "miss"): void {
+    this.crew.miss(sid);
+    this.game.emit("nope", { w: word, r: reason }, { to: sid });
   }
 }
