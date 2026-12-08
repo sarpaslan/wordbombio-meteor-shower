@@ -20,11 +20,12 @@ async function play(t: Meteor): Promise<void> {
   await t.settle();
 }
 
-function advanceUntil(t: Meteor, done: () => boolean, each: () => void = () => {}): void {
+async function advanceUntil(t: Meteor, done: () => boolean, each: () => void = () => {}): Promise<void> {
   for (let ms = 0; !done(); ms += 100) {
     assert.ok(ms < 30 * 60_000, "the match should be over within half an hour");
     each();
     t.advance(100);
+    await t.settle();
   }
 }
 
@@ -66,7 +67,7 @@ const spent = (): never => {
 test("the crew wins by clearing every wave, and the end carries everyone's scores", async () => {
   const t = open([{ name: "Ann" }, { name: "Bob" }], { waves: 5 });
   await play(t);
-  advanceUntil(t, () => t.game.state.phase === "won" || t.game.state.phase === "over", () => shootEverything(t, ["s1", "s2"]));
+  await advanceUntil(t, () => t.game.state.phase === "won" || t.game.state.phase === "over", () => shootEverything(t, ["s1", "s2"]));
   assert.equal(t.game.state.phase, "won");
   assert.equal(t.game.state.wave, 5);
   const scores = { s1: t.game.state.turrets.s1.s, s2: t.game.state.turrets.s2.s };
@@ -79,7 +80,7 @@ test("the crew wins by clearing every wave, and the end carries everyone's score
 test("the crew loses when the city falls, with its scores", async () => {
   const t = open([{ name: "Ann" }]);
   await play(t);
-  advanceUntil(t, () => t.game.state.phase === "over");
+  await advanceUntil(t, () => t.game.state.phase === "over");
   assert.ok(t.events.some((e) => e.name === "fall"));
   t.advance(END_DELAY_MS);
   assert.deepEqual(t.result, { ranking: ["s1"], outcome: "loss", scores: { s1: 0 } });
@@ -139,10 +140,25 @@ test("a match with nothing to roll is called off", async () => {
   assert.equal(t.result, "aborted");
 });
 
+test("a match is called off when a spent quota leaves every tier empty", async () => {
+  const real = createTestWords();
+  let quota = true;
+  const words = createTestWords({ syllables: (query) => (quota ? real.syllables(query) : spent()) });
+  const t = open([{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }, { name: "Di" }], { waves: 50 }, words);
+  await play(t);
+  t.advance(CALM_MS.first);
+  quota = false;
+  await advanceUntil(t, () => t.result !== null, () => shootEverything(t, ["s1", "s2", "s3", "s4"]));
+  assert.equal(t.result, "aborted");
+  assert.ok(t.events.some((e) => e.name === "wave"));
+  assert.ok(!t.events.some((e) => e.name === "fall"));
+  assert.deepEqual(new Set(words.errors.map((e) => (e as WordBombError).code)), new Set(["QUOTA_SPENT"]));
+});
+
 test("a word hits the meteors whose syllable it holds, and misses the rest", async () => {
   const t = open([{ name: "Ann" }]);
   await play(t);
-  advanceUntil(t, () => Object.keys(t.game.state.rocks).length >= 2);
+  await advanceUntil(t, () => Object.keys(t.game.state.rocks).length >= 2);
   const [[id, target], [otherId, other]] = Object.entries(t.game.state.rocks);
   const hit = `${target.s}QQ`;
   const miss = "QQQQ";
@@ -180,7 +196,7 @@ test("a player who leaves loses their turret and their place in the results", as
   t.submit("s1", `${rock.s}QQ`);
   t.leave("s2");
   assert.deepEqual(Object.keys(t.game.state.turrets), ["s1"]);
-  advanceUntil(t, () => t.result !== null);
+  await advanceUntil(t, () => t.result !== null);
   const score = t.game.state.turrets.s1.s;
   assert.ok(score > 0);
   assert.deepEqual(t.result, { ranking: ["s1"], outcome: "loss", scores: { s1: score } });
@@ -190,7 +206,7 @@ test("the match is aborted when nobody is left to rank", async () => {
   const t = open([{ name: "Ann" }, { name: "Cat", spectating: true }]);
   await play(t);
   t.leave("s1");
-  advanceUntil(t, () => t.result !== null);
+  await advanceUntil(t, () => t.result !== null);
   assert.equal(t.result, "aborted");
 });
 
@@ -207,7 +223,7 @@ test("pools warm for every seated language before the match and when a new one s
   t.start();
   await t.settle();
   const seen = new Map<string, string>();
-  advanceUntil(t, () => seen.size >= 200, () => {
+  await advanceUntil(t, () => seen.size >= 200, () => {
     for (const [id, rock] of Object.entries(t.game.state.rocks)) if (!seen.has(id)) seen.set(id, rock.s.slice(0, 2));
     shootEverything(t, ["s1", "s2", "s3", "s4", "s6"]);
   });

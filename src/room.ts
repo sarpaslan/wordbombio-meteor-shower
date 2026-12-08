@@ -4,7 +4,7 @@ import { Crew } from "./crew.js";
 import { Match, type MatchHost } from "./match.js";
 import type { Game } from "./options.js";
 import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
-import { warmUp, type Pools, type Supply } from "./supply.js";
+import { quotaSpent, warmUp, type Pools, type Supply } from "./supply.js";
 import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
 
 const PASSING = new Set(["GAME_SERVER_DOWN", "RATE_LIMITED", "TIMEOUT"]);
@@ -14,6 +14,7 @@ export class MeteorRoom {
   private sky: Sky = newSky("wait");
   private match: Match | null = null;
   private saved: Sky | null;
+  private checkingQuota = false;
 
   constructor(
     private readonly game: Game,
@@ -51,6 +52,7 @@ export class MeteorRoom {
 
   private reset(phase: Phase): void {
     this.match = null;
+    this.checkingQuota = false;
     this.use(newSky(phase));
   }
 
@@ -106,7 +108,22 @@ export class MeteorRoom {
       over: (outcome) => {
         this.game.after(END_DELAY_MS, () => this.end(outcome));
       },
+      dry: () => void this.checkQuota(),
     };
+  }
+
+  private async checkQuota(): Promise<void> {
+    if (this.checkingQuota) return;
+    this.checkingQuota = true;
+    const signal = this.game.signal;
+    const spent = await quotaSpent(this.pools(), this.game.languages);
+    if (signal.aborted) return;
+    if (!spent) {
+      this.checkingQuota = false;
+      return;
+    }
+    console.error(`[meteor] ${this.game.key}: the daily Words quota is spent and every tier ran out of syllables, ending the match`);
+    this.end(null);
   }
 
   private end(outcome: "win" | "loss" | null): void {

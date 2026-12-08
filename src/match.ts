@@ -9,6 +9,7 @@ export interface MatchHost {
   gunners(): number;
   languages(): readonly string[];
   over(outcome: "win" | "loss"): void;
+  dry(): void;
 }
 
 type Hit = [id: string, hp: number, kind: number, x: number, y: number];
@@ -112,6 +113,7 @@ export class Match {
     for (let next = this.plan[0]; next && next.at <= now; next = this.plan[0]) {
       if (!this.spawn(next.kind, now)) {
         next.at = now + WAVE.retryMs;
+        this.host.dry();
         return;
       }
       this.plan.shift();
