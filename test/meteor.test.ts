@@ -5,7 +5,7 @@ import { createTestGame, createTestWords, type TestPlayer, type TestWords } from
 import { options, type Difficulty, type Game } from "../src/options.js";
 import { MeteorRoom } from "../src/room.js";
 import { Supply } from "../src/supply.js";
-import { CALM_MS, END_DELAY_MS } from "../src/tuning.js";
+import { CALM_MS, END_DELAY_MS, type Tier } from "../src/tuning.js";
 
 type Meteor = ReturnType<typeof open>;
 
@@ -67,6 +67,7 @@ test("the crew wins by clearing every wave, and the end carries everyone's score
   assert.ok(scores.s1 > 0 && scores.s2 > 0);
   t.advance(END_DELAY_MS);
   assert.deepEqual(t.result, { ranking: scores.s1 >= scores.s2 ? ["s1", "s2"] : ["s2", "s1"], outcome: "win", scores });
+  assert.deepEqual(t.errors, []);
 });
 
 test("the crew loses when the city falls, with its scores", async () => {
@@ -76,21 +77,30 @@ test("the crew loses when the city falls, with its scores", async () => {
   assert.ok(t.events.some((e) => e.name === "fall"));
   t.advance(END_DELAY_MS);
   assert.deepEqual(t.result, { ranking: ["s1"], outcome: "loss", scores: { s1: 0 } });
+  assert.deepEqual(t.errors, []);
 });
 
-test("the difficulty option shifts the windows each tier's pool rolls from", async () => {
+test("the difficulty option shifts the window each tier rolls from", async () => {
   const prefix: Record<string, string> = { "0": "E", "0.5": "M", "0.75": "H", "0.9": "X" };
-  const windows: Record<Difficulty, string[]> = { easy: ["E", "M"], normal: ["E", "M", "H"], hard: ["M", "H", "X"] };
-  const firstWave: Record<Difficulty, string> = { easy: "E", normal: "E", hard: "M" };
+  const tiers: Record<Difficulty, Record<Tier, string>> = {
+    easy: { easy: "E", mid: "E", hard: "M" },
+    normal: { easy: "E", mid: "M", hard: "H" },
+    hard: { easy: "M", mid: "H", hard: "X" },
+  };
   for (const difficulty of ["easy", "normal", "hard"] as const) {
     const words = createTestWords({ syllables: ({ difficulty: window, n, exclude }) => lettered(prefix[String(window?.[0])] ?? "?", n, exclude) });
+    const pools = new Supply(words).pools(difficulty);
+    await Promise.all(Object.values(pools).map((pool) => pool.ready("en-US")));
+    const first = (tier: Tier) => pools[tier].take("en-US")?.syllable[0];
+    assert.deepEqual({ easy: first("easy"), mid: first("mid"), hard: first("hard") }, tiers[difficulty], difficulty);
+
     const t = open([{ name: "Ann" }], { difficulty }, words);
     await play(t);
-    assert.deepEqual(new Set(asked(words).map((query) => prefix[String(query.difficulty?.[0])])), new Set(windows[difficulty]), difficulty);
+    assert.deepEqual(new Set(asked(words).map((query) => prefix[String(query.difficulty?.[0])])), new Set(Object.values(tiers[difficulty])), difficulty);
     t.advance(CALM_MS.first + 3000);
-    const rocks = Object.values(t.game.state.rocks);
-    assert.ok(rocks.length > 0);
-    for (const rock of rocks) assert.equal(rock.s[0], firstWave[difficulty], `${difficulty}: the first wave rolls from the easy tier`);
+    const firstWave = Object.values(t.game.state.rocks).map((rock) => rock.s[0]);
+    assert.ok(firstWave.length > 0);
+    assert.deepEqual(new Set(firstWave), new Set([tiers[difficulty].easy]), `${difficulty}: the first wave is all easy tier`);
   }
 });
 
@@ -111,6 +121,7 @@ test("a tier whose window can't roll borrows from the next one", async () => {
   await play(t);
   t.advance(CALM_MS.first + 1000);
   assert.deepEqual(Object.values(t.game.state.rocks).map((rock) => rock.s[0]), ["M"]);
+  assert.deepEqual(words.errors.map((e) => (e as WordBombError).code), ["QUOTA_SPENT"]);
 });
 
 test("a match with nothing to roll is called off", async () => {
@@ -119,31 +130,35 @@ test("a match with nothing to roll is called off", async () => {
   assert.equal(t.result, "aborted");
 });
 
-test("a word that holds a meteor's syllable hits it, and one that doesn't misses", async () => {
+test("a word hits the meteors whose syllable it holds, and misses the rest", async () => {
   const t = open([{ name: "Ann" }]);
   await play(t);
-  t.advance(CALM_MS.first + 1000);
-  const [id, rock] = Object.entries(t.game.state.rocks)[0] ?? [];
-  assert.ok(id && rock);
-  const hit = `${rock.s}QQ`;
+  advanceUntil(t, () => Object.keys(t.game.state.rocks).length >= 2);
+  const [[id, target], [otherId, other]] = Object.entries(t.game.state.rocks);
+  const hit = `${target.s}QQ`;
+  const miss = "QQQQ";
+  assert.ok(!hit.includes(other.s) && !miss.includes(other.s));
+
   t.submit("s1", hit);
   const zap = t.events.find((e) => e.name === "zap")?.data as { b: string; w: string; h: [string, number][] } | undefined;
   assert.deepEqual([zap?.b, zap?.w, zap?.h.map(([rockId, hp]) => [rockId, hp])], ["s1", hit, [[id, 0]]]);
   assert.equal(t.game.state.rocks[id], undefined);
+  assert.equal(t.game.state.rocks[otherId]?.h, 1);
   assert.ok(t.game.state.turrets.s1.s > 0);
   assert.equal(t.view("s1")?.streak, 1);
 
-  t.submit("s1", "QQQQ");
+  t.submit("s1", miss);
   t.submit("s1", hit);
   t.submit("s1", "QQQZ", { valid: false });
   assert.deepEqual(
     t.events.filter((e) => e.name === "nope"),
     [
-      { name: "nope", data: { w: "QQQQ", r: "miss" }, to: ["s1"] },
+      { name: "nope", data: { w: miss, r: "miss" }, to: ["s1"] },
       { name: "nope", data: { w: hit, r: "used" }, to: ["s1"] },
       { name: "nope", data: { w: "QQQZ", r: "word" }, to: ["s1"] },
     ],
   );
+  assert.equal(t.game.state.rocks[otherId]?.h, 1);
   assert.equal(t.view("s1")?.streak, 0);
 });
 
@@ -190,4 +205,5 @@ test("pools warm for every seated language before the match and when a new one s
   const english = [...seen.values()].filter((first) => first === "E").length;
   assert.deepEqual(new Set(seen.values()), new Set(["E", "F", "P"]));
   assert.ok(english > 90 && english < 150, `${english} of 200 meteors were English, with 3 of 5 players on it`);
+  assert.deepEqual([...t.errors, ...words.errors], []);
 });
