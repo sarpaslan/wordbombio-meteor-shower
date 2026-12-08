@@ -97,7 +97,10 @@ export class MeteorRoom {
         this.game.emit(name, data);
       },
       gunners: () => this.crew.size,
-      languages: () => this.game.languages,
+      languages: () => {
+        const seated = [...this.game.players.values()].filter((player) => !player.spectating);
+        return seated.length ? seated.map((player) => player.language) : this.game.languages;
+      },
       over: (outcome) => {
         this.game.after(END_DELAY_MS, () => this.end(outcome));
       },

@@ -44,8 +44,10 @@ function shootEverything(t: Meteor, sids: string[]): void {
 
 const asked = (words: TestWords) => words.calls.map((call) => call.query as SyllableQuery);
 
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+
 function lettered(first: string, n: number, exclude: readonly string[]): SyllableRoll[] {
-  return Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => first + letter)
+  return LETTERS.flatMap((a) => LETTERS.map((b) => first + a + b))
     .filter((syllable) => !exclude.includes(syllable))
     .slice(0, n)
     .map((syllable) => ({ syllable, count: 100 }));
@@ -168,9 +170,10 @@ test("the match is aborted when nobody is left to rank", async () => {
   assert.equal(t.result, "aborted");
 });
 
-test("pools warm for every seated language before the match and when a new one sits down, and meteors come in all of them", async () => {
+test("pools warm for every seated language before the match and when a new one sits down, and meteors follow how many play each", async () => {
   const words = createTestWords({ syllables: ({ language, n, exclude }) => lettered(language[0]?.toUpperCase() ?? "?", n, exclude) });
-  const t = open([{ name: "Ann" }, { name: "Eli", language: "fr-FR" }, { name: "Cat", language: "de-DE", spectating: true }], {}, words);
+  const players = [{ name: "Ann" }, { name: "Bob" }, { name: "Cy" }, { name: "Eli", language: "fr-FR" }, { name: "Cat", language: "de-DE", spectating: true }];
+  const t = open(players, {}, words);
   await settle();
   const languages = () => new Set(asked(words).map((query) => query.language));
   assert.deepEqual(languages(), new Set(["en-US", "fr-FR"]));
@@ -180,9 +183,11 @@ test("pools warm for every seated language before the match and when a new one s
   t.start();
   await settle();
   const seen = new Map<string, string>();
-  advanceUntil(t, () => seen.size >= 40, () => {
+  advanceUntil(t, () => seen.size >= 200, () => {
     for (const [id, rock] of Object.entries(t.game.state.rocks)) if (!seen.has(id)) seen.set(id, rock.s[0] ?? "");
-    shootEverything(t, ["s1", "s2", "s4"]);
+    shootEverything(t, ["s1", "s2", "s3", "s4", "s6"]);
   });
+  const english = [...seen.values()].filter((first) => first === "E").length;
   assert.deepEqual(new Set(seen.values()), new Set(["E", "F", "P"]));
+  assert.ok(english > 90 && english < 150, `${english} of 200 meteors were English, with 3 of 5 players on it`);
 });
