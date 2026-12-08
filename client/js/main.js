@@ -160,7 +160,7 @@
     const live = wb.started && wb.online && seated() && (sky.phase === "calm" || sky.phase === "wave");
     if (!valid || !live || Array.from(word).length < WORD_MIN || used.has(word) || guesses.has(word)) return;
     const damage = damageOf(word);
-    const hits = sky.rocks.filter((rock) => word.includes(rock.s)).map((rock) => [rock.id, rock.h - damage, rock.k]);
+    const hits = sky.rocks.filter((rock) => wb.solves(word, rock.s)).map((rock) => [rock.id, rock.h - damage, rock.k]);
     if (!hits.length) return;
     guesses.set(word, { hits, at: performance.now() });
     shoot(mySid(), hits);

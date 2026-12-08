@@ -1,3 +1,4 @@
+import { solves } from "@wordbombio/sdk";
 import { rockAt, round3, type Rock, type Sky } from "./sky.js";
 import type { Syllables } from "./supply.js";
 import { BOSS, BOSS_KIND, CALM_MS, HIT, KINDS, LANE, SHIELD, SMALL, WAVE } from "./tuning.js";
@@ -9,7 +10,7 @@ export interface MatchHost {
   fallen(): void;
 }
 
-export type Shot = { points: number } | "used" | "miss";
+export type Shot = { points: number } | "miss";
 
 type Hit = [id: string, hp: number, kind: number, x: number, y: number];
 
@@ -22,7 +23,6 @@ function damageOf(word: string): number {
 export class Match {
   private plan: Spawn[] = [];
   private nextId = 1;
-  private readonly used = new Set<string>();
 
   constructor(
     private readonly sky: Sky,
@@ -60,10 +60,8 @@ export class Match {
 
   fire(sid: string, word: string, now: number): Shot {
     const sky = this.sky;
-    if (this.used.has(word)) return "used";
-    const targets = Object.entries(sky.rocks).filter(([, rock]) => word.includes(rock.s));
+    const targets = Object.entries(sky.rocks).filter(([, rock]) => solves(word, rock.s));
     if (!targets.length) return "miss";
-    this.used.add(word);
     const damage = damageOf(word);
     const hits: Hit[] = [];
     let points = 0;
