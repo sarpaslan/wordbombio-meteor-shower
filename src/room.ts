@@ -6,6 +6,7 @@ import type { Game } from "./options.js";
 import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
 import { quotaSpent, warmUp, type Pools, type Supply } from "./supply.js";
 import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
+import type { Rng } from "./waves.js";
 
 const PASSING = new Set(["GAME_SERVER_DOWN", "RATE_LIMITED", "TIMEOUT"]);
 
@@ -19,6 +20,7 @@ export class MeteorRoom {
   constructor(
     private readonly game: Game,
     private readonly supply: Supply,
+    private readonly rng: Rng = Math.random,
   ) {
     this.crew = new Crew(game);
     this.saved = game.resumed && game.started ? restoreSky(game.state, game.now()) : null;
@@ -75,7 +77,7 @@ export class MeteorRoom {
       this.end(null);
       return;
     }
-    const match = new Match(this.sky, this.pools(), this.host());
+    const match = new Match(this.sky, this.pools(), this.host(), this.rng);
     match.begin(this.game.now());
     this.run(match);
   }
@@ -86,7 +88,7 @@ export class MeteorRoom {
       this.end(saved.phase === "won" ? "win" : "loss");
       return;
     }
-    const match = new Match(saved, this.pools(), this.host());
+    const match = new Match(saved, this.pools(), this.host(), this.rng);
     match.resume(this.game.now());
     this.run(match);
   }

@@ -11,9 +11,20 @@ import { BANDS, CALM_MS, END_DELAY_MS, type Tier } from "../src/tuning.js";
 
 type Meteor = ReturnType<typeof open>;
 
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function open(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = createTestWords()) {
   const supply = new Supply(words);
-  return createTestGame((game: Game) => new MeteorRoom(game, supply), { players, options: { defs: options, values }, words });
+  return createTestGame((game: Game) => new MeteorRoom(game, supply, seeded(1)), { players, options: { defs: options, values }, words });
 }
 
 async function play(t: Meteor): Promise<void> {
