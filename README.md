@@ -77,7 +77,7 @@ The server owns the whole game. The client only draws it and sends what players 
 | `src/sky.ts` | The state shape, and reading it back after a restart |
 | `src/coerce.ts` | Cleans up anything that comes from players |
 | `src/tuning.ts` | Every number worth tweaking |
-| `client/` | The page players see. `js/main.js` wires `wb` to the other modules, and they all draw through `js/pix.js` and `js/font.js` |
+| `client/` | The page players see. `js/main.js` wires `wb` to the other modules, and they all draw through `js/pix.js` and `js/font.js`. `icons/` holds the icons of its two buttons |
 | `test/` | Tests on the SDK's testing kit |
 
 A few things worth knowing:
@@ -91,11 +91,12 @@ A few things worth knowing:
 - The match ends with `game.end({ ranking, outcome, scores })`, or `game.abort()` when nobody is left to rank. When that fails with `GAME_SERVER_DOWN`, `RATE_LIMITED` or `TIMEOUT` it tries again a few seconds later, and gives up on anything else.
 - Live typing is a throttled `type` input that the server puts on your turret, so teammates see what you're going for.
 - Your own shots don't wait for the server. The moment Word Bomb checks your word, the client gets its verdict (`wb.on("verdict")`), fires the laser and blows up the meteors the word would hit on its own copy of the state. When the server's `zap` for your word arrives it settles the guess, and a `nope` (or no answer within 2 seconds) rolls it back. It's all in `client/js/main.js`: `guesses`, `predicted` and `settle`.
+- The Sound and Screen shake buttons sit in Word Bomb's own bar, under the game. `client/js/main.js` adds them with one `wb.setButtons` call: `on` makes each a toggle that flips by itself, and `onClick` gets the new value. They only change the player's own page, so the server never hears about them.
 - If the process restarts mid-game, the match picks up from the last state. Meteors still in the air keep falling, and any that landed while the host was away burn up without hurting the shield.
 
 ### The look
 
-Everything is pixel art drawn in code, with no image files. The client paints into a small buffer, about 320x180 on a desktop and 190 wide on a phone, and scales it up by a whole number so every pixel stays square. There's one 16-color palette with dithered fades, two bitmap fonts kept as rows of `#` and `.` in `client/js/font.js`, and sprites kept as short rows of palette numbers next to the code that draws them. Sound is synthesized with WebAudio and follows Word Bomb's volume setting.
+Everything is pixel art drawn in code, with no image files besides the two button icons. The client paints into a small buffer, about 320x180 on a desktop and 190 wide on a phone, and scales it up by a whole number so every pixel stays square. There's one 16-color palette with dithered fades, two bitmap fonts kept as rows of `#` and `.` in `client/js/font.js`, and sprites kept as short rows of palette numbers next to the code that draws them. Sound is synthesized with WebAudio and follows Word Bomb's volume setting.
 
 ### What goes over the wire
 

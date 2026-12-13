@@ -7,6 +7,7 @@ const Sound = (() => {
   let out = null;
   let noise = null;
   let level = wb.volume;
+  let muted = false;
 
   function unlock() {
     if (!ac) {
@@ -82,13 +83,19 @@ const Sound = (() => {
     if (live()) fn(...args);
   };
 
-  wb.on("volume", (volume) => {
-    level = volume;
+  function setLevel() {
+    level = muted ? 0 : wb.volume;
     if (out) out.gain.setTargetAtTime(level, ac.currentTime, 0.02);
-  });
+  }
+
+  wb.on("volume", setLevel);
 
   return {
     unlock,
+    mute(on) {
+      muted = on;
+      setLevel();
+    },
     key: play(() => {
       hiss({ dur: 0.025, peak: 0.04, from: 5000, filter: "highpass", q: 0.4 });
     }),

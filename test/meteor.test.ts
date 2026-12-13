@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import { solves, WordBombError, type OptionValues } from "@wordbombio/sdk";
@@ -76,6 +76,7 @@ const spent = (): never => {
 };
 
 type Listener = (data: unknown) => void;
+type Button = { id: string; icon: string; on: boolean; onClick: (on: boolean) => void };
 
 function stub(fields: Record<string, unknown> = {}): object {
   const own = new Map(Object.entries(fields));
@@ -92,17 +93,22 @@ function loadClient(sid: string) {
   const frames: ((ms: number) => void)[] = [];
   const client = {
     alive: [] as string[],
+    buttons: [] as Button[],
+    muted: null as boolean | null,
+    steady: null as boolean | null,
     hud: null as { wave?: unknown; waves?: unknown } | null,
     frame: () => frames.shift()?.(1000),
     state: (state: unknown) => listeners.get("state")?.(JSON.parse(JSON.stringify(state))),
     verdict: (word: string) => listeners.get("verdict")?.({ word, valid: true }),
   };
-  const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener) };
+  const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener), setButtons: (buttons: Button[]) => void (client.buttons = buttons) };
   const page = stub();
   const rocks = stub({ prune: (ids: Iterable<string>) => void (client.alive = [...ids].sort()) });
   const hud = stub({ update: (shown: { wave?: unknown; waves?: unknown }) => void (client.hud = shown) });
+  const sound = stub({ mute: (on: boolean) => void (client.muted = on) });
+  const fx = stub({ steady: (on: boolean) => void (client.steady = on) });
   const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document: page, window: page, Pix: page, Stage: page, City: page, Turrets: page, Typing: page, Fx: page, Sound: page, Hud: hud, Rocks: rocks };
+  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document: page, window: page, Pix: page, Stage: page, City: page, Turrets: page, Typing: page, Fx: fx, Sound: sound, Hud: hud, Rocks: rocks };
   vm.runInContext(readFileSync(new URL("../client/js/main.js", import.meta.url), "utf8"), vm.createContext(context));
   return client;
 }
@@ -141,6 +147,17 @@ test("the match keeps its wave total in the state, so the client counts waves to
   client.state(t.game.state);
   client.frame();
   assert.deepEqual([client.hud?.wave, client.hud?.waves], [1, 10]);
+});
+
+test("the Sound and Screen shake buttons start on and turn their own thing off", () => {
+  const client = loadClient("s1");
+  assert.deepEqual([...client.buttons].map((b) => [b.id, b.on]), [["sound", true], ["shake", true]]);
+  for (const { icon } of client.buttons) assert.ok(existsSync(new URL(`../client/${icon}`, import.meta.url)), icon);
+  client.buttons[0].onClick(false);
+  assert.deepEqual([client.muted, client.steady], [true, null]);
+  client.buttons[1].onClick(false);
+  client.buttons[0].onClick(true);
+  assert.deepEqual([client.muted, client.steady], [false, true]);
 });
 
 test("the difficulty option shifts the window each tier rolls from, with 2 to 3 letters for easy and mid and up to 4 for hard", async () => {

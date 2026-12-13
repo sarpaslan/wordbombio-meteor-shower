@@ -291,6 +291,11 @@
     requestAnimationFrame(frame);
   }
 
+  wb.setButtons([
+    { id: "sound", label: "Sound", icon: "icons/sound.svg", on: true, onClick: (on) => Sound.mute(!on) },
+    { id: "shake", label: "Screen shake", icon: "icons/shake.svg", on: true, onClick: (on) => Fx.steady(!on) },
+  ]);
+
   Pix.attach(canvas);
   resize();
   window.addEventListener("resize", resize);

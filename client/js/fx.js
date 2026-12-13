@@ -11,6 +11,7 @@ const Fx = (() => {
   let trauma = 0;
   let shakeX = 0;
   let shakeY = 0;
+  let steady = false;
   let glare = 0;
 
   function add(p) {
@@ -107,6 +108,10 @@ const Fx = (() => {
       beams.push({ x1, y1, x2, y2, color, life: 0.22, max: 0.22 });
     },
 
+    steady(on) {
+      steady = on;
+    },
+
     kick(power) {
       trauma = Math.min(SHAKE_MAX, trauma + power);
     },
@@ -125,8 +130,8 @@ const Fx = (() => {
 
     update(dt) {
       trauma = Math.max(0, trauma - trauma * 6 * dt - 1.5 * dt);
-      shakeX = Math.round((Math.random() * 2 - 1) * trauma);
-      shakeY = Math.round((Math.random() * 2 - 1) * trauma);
+      shakeX = steady ? 0 : Math.round((Math.random() * 2 - 1) * trauma);
+      shakeY = steady ? 0 : Math.round((Math.random() * 2 - 1) * trauma);
       glare = Math.max(0, glare - dt);
       for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i];
