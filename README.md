@@ -2,6 +2,14 @@
 
 A co-op word defense game for Word Bomb. Meteors rain down on a pixel city, each one carrying a syllable. Type a word that contains it and your turret shoots it down. The whole room shares one shield: clear every wave to save the city, and it falls when the shield breaks.
 
+<img src="docs/wave.webp" width="480" alt="Meteor Shower in wave 1">
+
+*Wave 1: every meteor carries a syllable. Typing LION locks your turret on the ION meteor.*
+
+<img src="docs/phone.webp" width="240" alt="Meteor Shower on a phone">
+
+*On a phone in wave 3: two meteors burst as players shoot them down, with Rosa on a streak of 6.*
+
 ## Run it
 
 You need Node 22.12 or newer.
