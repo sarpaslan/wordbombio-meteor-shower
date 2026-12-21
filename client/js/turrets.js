@@ -224,6 +224,14 @@ const Turrets = (() => {
       return [...seen.entries()].map(([sid, t]) => ({ sid, x: t.x, y: Stage.wallY - 8 }));
     },
 
+    at(x, y) {
+      const reach = Math.min(spacing() / 2, 14);
+      return order.find((sid) => {
+        const t = seen.get(sid);
+        return Math.abs(x - t.x) <= reach && y >= head(t).top - 2 && y <= Stage.wallY + 21;
+      });
+    },
+
     draw(list, mine, time) {
       for (const data of list) if (data.sid !== mine) drawOne(data.sid, data, false, time);
       const me = list.find((data) => data.sid === mine);

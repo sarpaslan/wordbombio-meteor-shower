@@ -65,6 +65,7 @@
 
   const mySid = () => (wb.me ? wb.me.sid : "");
   const seated = () => sky.turrets.some((t) => t.sid === mySid());
+  const playing = () => wb.started && seated() && sky.phase !== "over" && sky.phase !== "won";
   const rockById = (id) => sky.rocks.find((r) => r.id === id);
 
   function resize() {
@@ -82,6 +83,7 @@
     const live = wb.started && (sky.phase === "calm" || sky.phase === "wave");
     const mode = !seated() ? "off" : live ? "live" : "wait";
     Typing.set(mode, live ? "type a word to fire" : "waiting for the game", Turrets.color(mySid()));
+    if (playing()) canvas.style.cursor = "";
   }
 
   function joined(sid) {
@@ -244,6 +246,20 @@
   wb.ready.then(() => {
     ready = true;
     refreshDock();
+  });
+
+  function pointed(e) {
+    if (typeof wb.profile !== "function" || playing()) return undefined;
+    return Turrets.at(e.clientX / Stage.css, e.clientY / Stage.css);
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    canvas.style.cursor = pointed(e) ? "pointer" : "";
+  });
+
+  canvas.addEventListener("click", (e) => {
+    const sid = pointed(e);
+    if (sid) wb.profile(sid);
   });
 
   function settings() {

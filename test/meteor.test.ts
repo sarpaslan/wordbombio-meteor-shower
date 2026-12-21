@@ -98,11 +98,15 @@ function stub(fields: Record<string, unknown> = {}): object {
   return self;
 }
 
-function loadClient(sid: string) {
+function loadClient(sid: string, extra: Record<string, unknown> = {}) {
   const listeners = new Map<string, Listener>();
   const listen = (name: string, listener: Listener) => void listeners.set(name, listener);
   const frames: ((ms: number) => void)[] = [];
+  const mouse = new Map<string, (e: { clientX: number; clientY: number }) => void>();
+  const style: { cursor?: string } = {};
   const client = {
+    cursor: () => style.cursor,
+    mouse: (name: "click" | "pointermove") => mouse.get(name)?.({ clientX: 40, clientY: 60 }),
     alive: [] as string[],
     buttons: [] as Button[],
     muted: null as boolean | null,
@@ -112,14 +116,18 @@ function loadClient(sid: string) {
     state: (state: unknown) => listeners.get("state")?.(JSON.parse(JSON.stringify(state))),
     verdict: (word: string) => listeners.get("verdict")?.({ word, valid: true }),
   };
-  const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener), setButtons: (buttons: Button[]) => void (client.buttons = buttons) };
+  const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener), setButtons: (buttons: Button[]) => void (client.buttons = buttons), ...extra };
   const page = stub();
+  const canvas = stub({ style, addEventListener: (name: string, listener: (e: { clientX: number; clientY: number }) => void) => mouse.set(name, listener) });
+  const document = stub({ getElementById: (id: string) => (id === "sky" ? canvas : page) });
+  const stage = stub({ css: 2 });
+  const turrets = stub({ at: (x: number, y: number) => (x === 20 && y === 30 ? "s2" : undefined) });
   const rocks = stub({ prune: (ids: Iterable<string>) => void (client.alive = [...ids].sort()) });
   const hud = stub({ update: (shown: { wave?: unknown; waves?: unknown }) => void (client.hud = shown) });
   const sound = stub({ mute: (on: boolean) => void (client.muted = on) });
   const fx = stub({ steady: (on: boolean) => void (client.steady = on) });
   const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document: page, window: page, Pix: page, Stage: page, City: page, Turrets: page, Typing: page, Fx: fx, Sound: sound, Hud: hud, Rocks: rocks };
+  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document, window: page, Pix: page, Stage: stage, City: page, Turrets: turrets, Typing: page, Fx: fx, Sound: sound, Hud: hud, Rocks: rocks };
   vm.runInContext(readFileSync(new URL("../client/js/main.js", import.meta.url), "utf8"), vm.createContext(context));
   return client;
 }
@@ -230,6 +238,27 @@ test("the Sound and Screen shake buttons start on and turn their own thing off",
   client.buttons[1].onClick(false);
   client.buttons[0].onClick(true);
   assert.deepEqual([client.muted, client.steady], [false, true]);
+});
+
+test("clicking a turret opens its player's profile, but never for someone who is playing, and an older page without profiles shows nothing to click", async () => {
+  const t = open([{ name: "Ann" }, { name: "Bob" }]);
+  await play(t);
+  t.advance(CALM_MS.first + 1000);
+  const opened: string[] = [];
+  const profile = (sid: string) => opened.push(sid);
+  const tryOn = (client: ReturnType<typeof loadClient>, phase: string) => {
+    client.state({ ...t.game.state, phase });
+    opened.length = 0;
+    client.mouse("pointermove");
+    client.mouse("click");
+    return [client.cursor(), ...opened];
+  };
+  const player = loadClient("s1", { profile });
+  assert.deepEqual(tryOn(player, "over"), ["pointer", "s2"]);
+  assert.deepEqual(tryOn(player, "wave"), [""]);
+  assert.deepEqual(tryOn(loadClient("s1", { profile, started: false }), "wait"), ["pointer", "s2"]);
+  assert.deepEqual(tryOn(loadClient("s9", { profile }), "wave"), ["pointer", "s2"]);
+  assert.deepEqual(tryOn(loadClient("s1", { started: false }), "wait"), [""]);
 });
 
 test("the difficulty option shifts the window each tier rolls from, with 2 to 3 letters for easy and mid and up to 4 for hard", async () => {

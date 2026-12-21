@@ -45,7 +45,7 @@ npm test
 npm run typecheck
 ```
 
-The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows and lengths, a window that can't roll, a spent quota when the only one left playing sat down after it ran out, which waves reach the leaderboard, hits wherever the syllable sits in a word, matching what the client predicts, misses, players leaving, and warm-up per language.
+The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows and lengths, a window that can't roll, a spent quota when the only one left playing sat down after it ran out, which waves reach the leaderboard, hits wherever the syllable sits in a word, matching what the client predicts, misses, players leaving, opening profiles, and warm-up per language.
 
 ## How it plays
 
@@ -56,6 +56,7 @@ The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they mov
 - A meteor that reaches the dome hurts the shield. Clearing a wave patches it up a bit.
 - Every 5th wave is a boss: a huge meteor whose syllable changes every time it's hit, and which splits off two shards at half health. Killing it restores a big chunk of shield.
 - Waves get bigger, faster and harder. Clear the last one and the whole crew wins together, and if the shield breaks first the city falls and everyone loses. The results show each player's score: points per hit, a bonus per kill, times your hit streak.
+- Click a turret to open that player's profile, between matches or while you watch. While you play, clicks only go to the word box.
 - Players who join mid-game get a turret right away, and leaving and coming back keeps your score.
 
 ## Leaderboard
