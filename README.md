@@ -45,7 +45,7 @@ npm test
 npm run typecheck
 ```
 
-The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows and lengths, a window that can't roll, a spent quota when the only one left playing sat down after it ran out, hits wherever the syllable sits in a word, matching what the client predicts, misses, players leaving, and warm-up per language.
+The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they move by hand and made-up Words answers from `createTestWords`, so they need no key and never connect: a win, a loss, the difficulty windows and lengths, a window that can't roll, a spent quota when the only one left playing sat down after it ran out, which waves reach the leaderboard, hits wherever the syllable sits in a word, matching what the client predicts, misses, players leaving, and warm-up per language.
 
 ## How it plays
 
@@ -57,6 +57,12 @@ The tests play whole matches on `@wordbombio/sdk/testing`, with a clock they mov
 - Every 5th wave is a boss: a huge meteor whose syllable changes every time it's hit, and which splits off two shards at half health. Killing it restores a big chunk of shield.
 - Waves get bigger, faster and harder. Clear the last one and the whole crew wins together, and if the shield breaks first the city falls and everyone loses. The results show each player's score: points per hit, a bonus per kill, times your hit streak.
 - Players who join mid-game get a turret right away, and leaving and coming back keeps your score.
+
+## Leaderboard
+
+`server.ts` defines one leaderboard, **Most waves cleared**, which Word Bomb shows on the application's profile. It ranks waves instead of scores: wave 7 is the same wave whether the host picked 10 waves or 50, while a score also depends on how many players share the meteors. More players also make a wave easier for each of them, so there's one ranking per difficulty for playing alone and one for a crew. A match is a crew's as soon as a second player had a turret in it, even if they left again.
+
+A player's result is the number of waves that were cleared while they had a turret, but never more than the words they hit something with, so nobody gets a wave for watching. It's saved once per player, when the match has ended with a win or a loss. A match that the host stops, that everyone leaves or that is called off saves nothing, and neither do guests or players who left before the end.
 
 ## Options
 
@@ -81,6 +87,7 @@ The server owns the whole game. The client only draws it and sends what players 
 | `src/match.ts` | The simulation: waves, spawns, hits and impacts |
 | `src/waves.ts` | Wave plans and difficulty curves |
 | `src/crew.ts` | Turrets, scores, streaks and each player's private view |
+| `src/standings.ts` | The leaderboard, and saving results to it |
 | `src/supply.ts` | One `bot.words.pool` per difficulty window and syllable length, and the ones each tier rolls from at each difficulty |
 | `src/sky.ts` | The state shape, and reading it back after a restart |
 | `src/coerce.ts` | Cleans up anything that comes from players |
@@ -118,11 +125,12 @@ State, seen by everyone:
 | `boss` | The current or next wave is a boss wave |
 | `next` | When the next wave starts, on the shared clock |
 | `left` | Meteors still to spawn this wave |
+| `crew` | The most turrets at once in the running match |
 | `shield` | 0 to 100 |
 | `rocks` | By id: `{ s, k, x, y, e, t, d, h, m }`, the syllable, kind 0 to 3, start x and y, end x, spawn time, fall time, hp and max hp |
 | `turrets` | By session id: `{ n, o, s, w }`, the name, join order, score and live typing |
 
-Each player's view: `{ streak, words, best }`.
+Each player's view: `{ streak, words, best, cleared }`.
 
 Events: `zap { b, w, h }`, `boom { id, k, x, d }`, `wave { n, boss }`, `clear { n, heal }` and `fall { n }` go to everyone, and `nope { w, r }` goes only to the player whose word missed.
 

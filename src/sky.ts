@@ -14,15 +14,16 @@ export type Sky = {
   boss: boolean;
   next: number;
   left: number;
+  crew: number;
   shield: number;
   rocks: Record<string, Rock>;
   turrets: Record<string, Turret>;
 };
 
-export type Me = { streak: number; words: number; best: string };
+export type Me = { streak: number; words: number; best: string; cleared: number };
 
 export function newSky(phase: Phase): Sky {
-  return { phase, wave: 0, waves: 0, boss: false, next: 0, left: 0, shield: SHIELD.max, rocks: {}, turrets: {} };
+  return { phase, wave: 0, waves: 0, boss: false, next: 0, left: 0, crew: 0, shield: SHIELD.max, rocks: {}, turrets: {} };
 }
 
 export const round3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -33,12 +34,12 @@ export function rockAt(rock: Rock, now: number): { x: number; y: number } {
 }
 
 export function newMe(): Me {
-  return { streak: 0, words: 0, best: "" };
+  return { streak: 0, words: 0, best: "", cleared: 0 };
 }
 
 export function readMe(raw: unknown): Me {
   const v = record(raw);
-  return { streak: whole(v.streak, 0, 1e6), words: whole(v.words, 0, 1e6), best: clean(v.best, WORD.typedMax * 2) };
+  return { streak: whole(v.streak, 0, 1e6), words: whole(v.words, 0, 1e6), best: clean(v.best, WORD.typedMax * 2), cleared: whole(v.cleared, 0, 1000) };
 }
 
 function readRock(raw: unknown, now: number): Rock | null {
@@ -72,6 +73,7 @@ export function restoreSky(raw: Record<string, unknown>, now: number): Sky | nul
     boss: raw.boss === true,
     next: num(raw.next, now),
     left: whole(raw.left, 0, 1000),
+    crew: whole(raw.crew, 0, 1000),
     shield: whole(raw.shield, 0, SHIELD.max, SHIELD.max),
     rocks,
     turrets,

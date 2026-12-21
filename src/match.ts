@@ -8,6 +8,7 @@ export interface MatchHost {
   emit(name: string, data: unknown): void;
   gunners(): number;
   languages(): readonly string[];
+  cleared(): void;
   over(outcome: "win" | "loss"): void;
   dry(): void;
 }
@@ -52,6 +53,7 @@ export class Match {
 
   tick(now: number): void {
     const sky = this.sky;
+    sky.crew = Math.max(sky.crew, this.host.gunners());
     if (sky.phase === "calm" && now >= sky.next) this.startWave(now);
     if (sky.phase === "wave") {
       this.spawnDue(now);
@@ -103,6 +105,7 @@ export class Match {
   private clearWave(now: number): void {
     const heal = Math.min(SHIELD.clearHeal, SHIELD.max - this.sky.shield);
     this.sky.shield += heal;
+    this.host.cleared();
     this.host.emit("clear", { n: this.sky.wave, heal });
     if (this.sky.wave >= this.sky.waves) this.finish("won");
     else this.calm(now, CALM_MS.between);

@@ -6,6 +6,8 @@ import { solves, WordBombError, type OptionValues } from "@wordbombio/sdk";
 import { createTestGame, createTestWords, type TestPlayer, type TestWords, type TestWordsOptions } from "@wordbombio/sdk/testing";
 import { options, type Difficulty, type Game } from "../src/options.js";
 import { MeteorRoom } from "../src/room.js";
+import { readMe, restoreSky } from "../src/sky.js";
+import { boards, type Scores } from "../src/standings.js";
 import { Supply } from "../src/supply.js";
 import { BANDS, CALM_MS, END_DELAY_MS, type Tier } from "../src/tuning.js";
 
@@ -22,9 +24,18 @@ function seeded(seed: number): () => number {
   };
 }
 
-function open(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = createTestWords()) {
+function open(players: TestPlayer[], values: Partial<OptionValues<typeof options>> = {}, words: TestWords = createTestWords(), scores: Scores = createScores()) {
   const supply = new Supply(words);
-  return createTestGame((game: Game) => new MeteorRoom(game, supply, seeded(1)), { players, options: { defs: options, values }, words });
+  return createTestGame((game: Game) => new MeteorRoom(game, supply, scores, seeded(1)), { players, options: { defs: options, values }, words });
+}
+
+function createScores() {
+  const saved: { id: string; board: string; variant?: string; waves: number }[] = [];
+  const submit: Scores["submit"] = async (board, player, waves, { variant } = {}) => {
+    saved.push({ id: typeof player === "string" ? player : player.userId, board, variant, waves });
+    return "saved";
+  };
+  return { saved, submit };
 }
 
 async function play(t: Meteor): Promise<void> {
@@ -136,6 +147,67 @@ test("the crew loses when the city falls, with its scores", async () => {
   await t.settle();
   assert.deepEqual(t.result, { ranking: ["s1"], outcome: "loss", scores: { s1: 0 } });
   assert.deepEqual(t.errors, []);
+});
+
+test("a win saves the waves cleared once, after the match ended, in the variant for its difficulty and for playing alone", async () => {
+  for (const difficulty of ["easy", "normal", "hard"] as const) {
+    const scores = createScores();
+    const t = open([{ name: "Ann" }, { name: "Cat", spectating: true }], { waves: 5, difficulty }, undefined, scores);
+    await play(t);
+    await advanceUntil(t, () => t.game.state.phase === "won", () => shootEverything(t, ["s1"]));
+    assert.deepEqual(scores.saved, []);
+    t.advance(END_DELAY_MS);
+    await t.settle();
+    assert.deepEqual(scores.saved, [{ id: "u1", board: "waves", variant: `${difficulty}-solo`, waves: 5 }]);
+    const board = boards.find((def) => def.id === "waves");
+    for (const crew of ["solo", "crew"]) assert.ok(board?.variants?.some((variant) => variant.id === `${difficulty}-${crew}`));
+  }
+});
+
+test("a loss saves the waves each player was there to clear and none for idle players, as a crew", async () => {
+  const scores = createScores();
+  const t = open([{ name: "Ann" }, { name: "Bob" }, { name: "Idle" }], {}, undefined, scores);
+  await play(t);
+  const cleared = (wave: number) => () => t.game.state.wave === wave && t.game.state.phase === "calm";
+  await advanceUntil(t, cleared(2), () => shootEverything(t, ["s1", "s2"]));
+  t.leave("s2");
+  t.join({ name: "Dee" });
+  await advanceUntil(t, cleared(4), () => shootEverything(t, ["s1", "s4"]));
+  await advanceUntil(t, () => t.result !== null);
+  assert.deepEqual(scores.saved, [
+    { id: "u1", board: "waves", variant: "normal-crew", waves: 4 },
+    { id: "u4", board: "waves", variant: "normal-crew", waves: 2 },
+  ]);
+});
+
+test("a match the host stops or that is called off saves no waves", async () => {
+  const scores = createScores();
+  let quota = true;
+  const words = createTestWords({ syllables: (query) => (quota ? lettered(query) : spent()) });
+  const t = open([{ name: "Ann" }], {}, words, scores);
+  const clearOne = () => advanceUntil(t, () => t.game.state.wave === 1 && t.game.state.phase === "calm", () => shootEverything(t, ["s1"]));
+  await play(t);
+  await clearOne();
+  t.stop();
+  await t.settle();
+  t.start();
+  await t.settle();
+  await clearOne();
+  quota = false;
+  t.change("s1", { language: "pt-BR" });
+  await advanceUntil(t, () => t.result !== null, () => shootEverything(t, ["s1"]));
+  assert.equal(t.result, "aborted");
+  assert.deepEqual(scores.saved, []);
+});
+
+test("the crew size stays when a helper leaves, and a restart keeps it and the waves each player cleared", async () => {
+  const t = open([{ name: "Ann" }, { name: "Bob" }]);
+  await play(t);
+  await advanceUntil(t, () => t.game.state.wave === 2 && t.game.state.phase === "calm", () => shootEverything(t, ["s1"]));
+  t.leave("s2");
+  t.advance(200);
+  assert.equal(restoreSky(JSON.parse(JSON.stringify(t.game.state)), t.game.now())?.crew, 2);
+  assert.equal(readMe(t.view("s1")).cleared, 2);
 });
 
 test("the match keeps its wave total in the state, so the client counts waves to it on a game server without options", async () => {

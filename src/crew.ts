@@ -2,6 +2,7 @@ import type { HostedPlayer } from "@wordbombio/sdk";
 import { clean } from "./coerce.js";
 import type { Game } from "./options.js";
 import { newMe, readMe, type Me, type Turret } from "./sky.js";
+import type { Standing } from "./standings.js";
 import { HIT, WORD } from "./tuning.js";
 
 export class Crew {
@@ -79,6 +80,10 @@ export class Crew {
     if (me) me.streak = 0;
   }
 
+  clear(): void {
+    for (const me of this.pilots.values()) me.cleared++;
+  }
+
   reset(): void {
     for (const turret of Object.values(this.turrets)) {
       turret.s = 0;
@@ -91,6 +96,14 @@ export class Crew {
 
   scores(): Record<string, number> {
     return Object.fromEntries(Object.entries(this.turrets).map(([sid, turret]) => [sid, turret.s]));
+  }
+
+  standings(ranking: readonly string[]): Standing[] {
+    return ranking.flatMap((sid) => {
+      const player = this.game.players.get(sid);
+      const me = this.pilots.get(sid);
+      return player && me ? [{ player, waves: Math.min(me.cleared, me.words) }] : [];
+    });
   }
 
   ranking(): string[] {

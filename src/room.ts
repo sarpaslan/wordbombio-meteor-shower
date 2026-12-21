@@ -4,6 +4,7 @@ import { Crew } from "./crew.js";
 import { Match, type MatchHost } from "./match.js";
 import type { Game } from "./options.js";
 import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
+import { save, type Scores } from "./standings.js";
 import { quotaSpent, warmUp, type Pools, type Supply } from "./supply.js";
 import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
 import type { Rng } from "./waves.js";
@@ -20,6 +21,7 @@ export class MeteorRoom {
   constructor(
     private readonly game: Game,
     private readonly supply: Supply,
+    private readonly scores: Scores,
     private readonly rng: Rng = Math.random,
   ) {
     this.crew = new Crew(game);
@@ -108,6 +110,7 @@ export class MeteorRoom {
         const seated = [...this.game.players.values()].filter((player) => !player.spectating);
         return seated.length ? seated.map((player) => player.language) : this.game.languages;
       },
+      cleared: () => this.crew.clear(),
       over: (outcome) => {
         this.game.after(END_DELAY_MS, () => this.end(outcome));
       },
@@ -132,8 +135,12 @@ export class MeteorRoom {
   private end(outcome: "win" | "loss" | null): void {
     const signal = this.game.signal;
     const ranking = this.crew.ranking();
+    const standings = this.crew.standings(ranking);
+    const { difficulty } = this.game.options;
+    const { crew } = this.sky;
     const ending = outcome && ranking.length ? this.game.end({ ranking, outcome, scores: this.crew.scores() }) : this.game.abort();
-    ending.catch((e: unknown) => {
+    const saved = outcome ? ending.then(() => save(this.scores, standings, difficulty, crew)) : ending;
+    saved.catch((e: unknown) => {
       if (signal.aborted) return;
       console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
       if (e instanceof WordBombError && PASSING.has(e.code)) this.game.after(END_RETRY_MS, () => this.end(outcome));
