@@ -126,7 +126,7 @@ const Typing = (() => {
       if (mode === "off") return;
       const box = Stage.box;
       const live = mode === "live";
-      const focused = live && document.activeElement === input;
+      const focused = live && document.activeElement === input && wb.focused !== false;
       const since = performance.now() - shookAt;
       const x = box.x + (since < 315 ? SHAKE[Math.floor(since / 45)] : 0);
       const edge = since < 315 ? C.red : focused ? color : live ? C.sage : C.moss;
