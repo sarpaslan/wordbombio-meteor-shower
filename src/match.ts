@@ -53,7 +53,7 @@ export class Match {
 
   tick(now: number): void {
     const sky = this.sky;
-    sky.crew = Math.max(sky.crew, this.host.gunners());
+    if (this.live) sky.crew = Math.max(sky.crew, this.host.gunners());
     if (sky.phase === "calm" && now >= sky.next) this.startWave(now);
     if (sky.phase === "wave") {
       this.spawnDue(now);
