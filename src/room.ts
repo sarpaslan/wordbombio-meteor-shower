@@ -110,6 +110,9 @@ export class MeteorRoom {
         const seated = [...this.game.players.values()].filter((player) => !player.spectating);
         return seated.length ? seated.map((player) => player.language) : this.game.languages;
       },
+      reached: (wave) => {
+        this.game.details = [{ label: "Wave reached", value: wave }];
+      },
       cleared: () => this.crew.clear(),
       over: (outcome) => {
         this.game.after(END_DELAY_MS, () => this.end(outcome));

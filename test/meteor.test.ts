@@ -138,6 +138,7 @@ test("the crew wins by clearing every wave, and the end carries everyone's score
   await advanceUntil(t, () => t.game.state.phase === "won" || t.game.state.phase === "over", () => shootEverything(t, ["s1", "s2"]));
   assert.equal(t.game.state.phase, "won");
   assert.equal(t.game.state.wave, 5);
+  assert.deepEqual(t.game.details, [{ label: "Wave reached", value: 5 }]);
   const scores = { s1: t.game.state.turrets.s1.s, s2: t.game.state.turrets.s2.s };
   assert.ok(scores.s1 > 0 && scores.s2 > 0);
   t.advance(END_DELAY_MS);

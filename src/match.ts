@@ -8,6 +8,7 @@ export interface MatchHost {
   emit(name: string, data: unknown): void;
   gunners(): number;
   languages(): readonly string[];
+  reached(wave: number): void;
   cleared(): void;
   over(outcome: "win" | "loss"): void;
   dry(): void;
@@ -99,6 +100,7 @@ export class Match {
     sky.boss = isBossWave(sky.wave);
     this.plan = wavePlan(sky.wave, this.host.gunners(), this.rng).map((spawn) => ({ kind: spawn.kind, at: now + spawn.at }));
     sky.left = this.plan.length;
+    this.host.reached(sky.wave);
     this.host.emit("wave", { n: sky.wave, boss: sky.boss });
   }
 
