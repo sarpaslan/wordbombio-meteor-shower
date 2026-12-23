@@ -278,6 +278,7 @@
   }
 
   function frame(ms) {
+    requestAnimationFrame(frame);
     const dt = clamp((ms - lastMs) / 1000, 0, 0.05);
     lastMs = ms;
     const time = ms / 1000;
@@ -304,7 +305,6 @@
     Hud.draw(time);
     Pix.swap(Fx.palette());
     Pix.show();
-    requestAnimationFrame(frame);
   }
 
   wb.setButtons([
