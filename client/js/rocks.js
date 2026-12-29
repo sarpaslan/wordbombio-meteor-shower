@@ -154,11 +154,9 @@ const Rocks = (() => {
     }
   }
 
-  function label(at, rock, aim, time, x, y) {
+  function label(at, rock, color, time, x, y) {
     const text = rock.s;
     const boss = rock.k === BOSS;
-    const chars = Array.from(text).length;
-    const mine = aim.typed.length >= chars && aim.typed.includes(text);
     const swap = since(rock.id, "swap");
     const top = y - 4 + (boss ? 5 : 0) - (swap < 0.24 ? Math.round(3 * (1 - swap / 0.24)) : 0);
     if (boss) {
@@ -171,13 +169,12 @@ const Rocks = (() => {
         Pix.rect(mx + i + 1, top + 10, 2, 1, C.sand);
       }
     }
-    Font.draw(text, x, top, Font.CHUNK, mine || swap < 0.12 ? C.amber : C.cream, C.ink, 0.5);
-    if (mine && Math.floor(time * 6) % 3) brackets(x, y, at.r + 2 + (Math.floor(time * 3) % 2), aim.color);
-    const others = aim.others.filter((o) => o.typed.length >= chars && o.typed.includes(text)).slice(0, 4);
-    others.forEach((o, i) => {
-      const ox = x + Math.round((i - (others.length - 1) / 2) * 5) - 1;
+    Font.draw(text, x, top, Font.CHUNK, rock.mine || swap < 0.12 ? C.amber : C.cream, C.ink, 0.5);
+    if (rock.mine && Math.floor(time * 6) % 3) brackets(x, y, at.r + 2 + (Math.floor(time * 3) % 2), color);
+    rock.others.forEach((other, i) => {
+      const ox = x + Math.round((i - (rock.others.length - 1) / 2) * 5) - 1;
       Pix.rect(ox - 1, y - at.r - 7, 4, 4, C.ink);
-      Pix.rect(ox, y - at.r - 6, 2, 2, o.color);
+      Pix.rect(ox, y - at.r - 6, 2, 2, other);
     });
   }
 
@@ -223,7 +220,7 @@ const Rocks = (() => {
       }
     },
 
-    draw(list, now, time, aim) {
+    draw(list, now, time, color) {
       const placed = list.map((rock) => {
         const at = Stage.rock(rock, now);
         const flash = since(rock.id, "hit");
@@ -236,7 +233,7 @@ const Rocks = (() => {
       for (const { rock, s, x, y, flash } of placed) body(rock, s, x, y, flash);
       for (const { rock, at, x, y, flash } of placed) {
         health(at, rock, x, y, flash);
-        label(at, rock, aim, time, x, y);
+        label(at, rock, color, time, x, y);
       }
     },
 

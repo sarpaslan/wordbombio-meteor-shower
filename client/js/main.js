@@ -19,6 +19,7 @@
   let sky = read(null);
   let synced = false;
   let ready = false;
+  let aimed = "";
   let lastMs = performance.now();
 
   function read(raw) {
@@ -86,6 +87,16 @@
     if (playing()) canvas.style.cursor = "";
   }
 
+  function lock() {
+    aimed = Typing.word;
+    const me = mySid();
+    const others = sky.turrets.filter((t) => t.sid !== me && t.w);
+    for (const rock of sky.rocks) {
+      rock.mine = wb.solves(aimed, rock.s);
+      rock.others = others.filter((t) => wb.solves(t.w, rock.s)).slice(0, 4).map((t) => Turrets.color(t.sid));
+    }
+  }
+
   function joined(sid) {
     const spot = Turrets.spots().find((s) => s.sid === sid);
     if (spot) Fx.rise(spot.x, spot.y, 8, Turrets.color(sid));
@@ -108,6 +119,7 @@
     if (next.phase !== sky.phase) City.mood(next.phase === "over");
     sky = next;
     refreshDock();
+    lock();
   }
 
   function where(id, kind, nx, ny) {
@@ -268,15 +280,6 @@
     return [waves ? `${waves} waves` : "", difficulty ? `${difficulty} difficulty` : ""].filter(Boolean).join(", ");
   }
 
-  function aim() {
-    const me = mySid();
-    return {
-      typed: Typing.text,
-      color: Turrets.color(me),
-      others: sky.turrets.filter((t) => t.sid !== me && t.w).map((t) => ({ typed: t.w, color: Turrets.color(t.sid) })),
-    };
-  }
-
   function frame(ms) {
     requestAnimationFrame(frame);
     const dt = clamp((ms - lastMs) / 1000, 0, 0.05);
@@ -284,6 +287,7 @@
     const time = ms / 1000;
     const now = wb.now();
     for (const [word, guess] of guesses) if (ms - guess.at > GUESS_MS) settle(word);
+    if (Typing.word !== aimed) lock();
     const danger = sky.phase === "wave" && sky.shield < 30 ? 1 - sky.shield / 30 : 0;
     Fx.update(dt);
     City.update(dt, !sky.rocks.length);
@@ -294,7 +298,7 @@
     Pix.cam(Fx.shakeX, Fx.shakeY);
     City.drawCity(time, sky.shield / 100);
     Fx.drawUnder();
-    Rocks.draw(sky.rocks, now, time, aim());
+    Rocks.draw(sky.rocks, now, time, Turrets.color(mySid()));
     City.drawShield(time, sky.shield / 100);
     Rocks.marks(sky.rocks, now, time);
     City.drawWall();

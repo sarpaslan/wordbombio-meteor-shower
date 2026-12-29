@@ -12,6 +12,9 @@ const Typing = (() => {
   let lastSent = 0;
   let timer = 0;
   let sent = "";
+  let raw = "";
+  let language = "";
+  let word = "";
   let shookAt = -1e9;
   let fired = () => {};
 
@@ -23,13 +26,18 @@ const Typing = (() => {
     }
   }
 
-  function current() {
-    return upper(input.value.trim()).slice(0, MAX);
+  function read() {
+    if (input.value !== raw || wb.language !== language) {
+      raw = input.value;
+      language = wb.language;
+      word = wb.spell(raw);
+    }
+    return word;
   }
 
   function flush() {
     timer = 0;
-    const w = current();
+    const w = read().slice(0, MAX);
     if (w === sent || mode !== "live") return;
     sent = w;
     lastSent = performance.now();
@@ -58,24 +66,25 @@ const Typing = (() => {
   input.addEventListener("click", toEnd);
 
   function submit() {
-    const word = input.value.trim();
+    const typed = input.value.trim();
     input.value = "";
     clearTimeout(timer);
     timer = 0;
     sent = "";
-    if (!word || mode !== "live") return;
-    wb.submit(word);
-    fired(word);
+    if (!typed || mode !== "live") return;
+    wb.submit(typed);
+    fired(typed);
   }
 
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) {
+    const composing = e.isComposing || e.keyCode === 229;
+    if (e.key === "Enter" && !composing) {
       e.preventDefault();
       submit();
     } else if (e.key === "Escape") {
       input.value = "";
       schedule();
-    } else if ((e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "Home") && !e.isComposing) e.preventDefault();
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "Home") && !composing) e.preventDefault();
   });
 
   document.addEventListener("pointerdown", (e) => {
@@ -89,8 +98,8 @@ const Typing = (() => {
   });
 
   return {
-    get text() {
-      return mode === "live" ? upper(input.value.trim()) : "";
+    get word() {
+      return mode === "live" ? read() : "";
     },
 
     onFire(fn) {
@@ -133,15 +142,19 @@ const Typing = (() => {
       Pix.rect(x + 1, box.y, box.w - 2, box.h, edge);
       Pix.rect(x, box.y + 1, box.w, box.h - 2, edge);
       Pix.rect(x + 1, box.y + 1, box.w - 2, box.h - 2, C.ink);
+      const flip = wb.direction() === "rtl";
+      const start = flip ? x + box.w : x;
+      const way = flip ? -1 : 1;
+      const far = flip ? 0 : 1;
       const typed = live ? upper(input.value).slice(0, MAX + 4) : "";
       const shown = Font.tail(typed, Font.CHUNK, box.w - 14);
-      const used = shown ? Font.draw(shown, x + 4, box.y + 3, Font.CHUNK, C.cream) + 5 : 4;
-      if (focused && Math.floor(time * 2.5) % 2 === 0) Pix.rect(x + used, box.y + 3, 2, 9, color);
+      const used = shown ? Font.draw(shown, start + way * 4, box.y + 3, Font.CHUNK, C.cream, -1, 1 - far) + 5 : 4;
+      if (focused && Math.floor(time * 2.5) % 2 === 0) Pix.rect(start + way * used - (flip ? 2 : 0), box.y + 3, 2, 9, color);
       const label = live && streak >= 2 ? `streak ${streak}` : "";
       const tail = label ? Font.width(label, Font.MINI) + 8 : 0;
       const lead = typed ? used + 4 : used + 4 + Font.width(hint, Font.MINI);
-      if (!typed) Font.draw(hint, x + used + 4, box.y + 4, Font.MINI, live ? C.sage : C.moss);
-      if (label && lead + tail < box.w) Font.draw(label, x + box.w - 4, box.y + 4, Font.MINI, color, -1, 1);
+      if (!typed) Font.draw(hint, start + way * (used + 4), box.y + 4, Font.MINI, live ? C.sage : C.moss, -1, 1 - far);
+      if (label && lead + tail < box.w) Font.draw(label, start + way * (box.w - 4), box.y + 4, Font.MINI, color, -1, far);
     },
   };
 })();
