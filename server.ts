@@ -13,5 +13,6 @@ bot.mode({ client: new URL("./client", import.meta.url), watch: process.argv.inc
 });
 
 bot.on("error", (e) => console.error("[meteor]", e));
+bot.stopWith();
 bot.boards.set(boards).catch((e: unknown) => console.error("[meteor] could not set up the leaderboard:", e instanceof Error ? e.message : e));
 console.log(`[meteor] ${bot.me.name} is hosting Meteor Shower`);
