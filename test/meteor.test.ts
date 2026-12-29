@@ -127,7 +127,7 @@ function loadClient(sid: string, extra: Record<string, unknown> = {}) {
   const sound = stub({ mute: (on: boolean) => void (client.muted = on) });
   const fx = stub({ steady: (on: boolean) => void (client.steady = on) });
   const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document, window: page, Pix: page, Stage: stage, City: page, Turrets: turrets, Typing: stub({ word: "" }), Fx: fx, Sound: sound, Hud: hud, Rocks: rocks };
+  const context = { wb, performance, clamp, requestAnimationFrame: (frame: (ms: number) => void) => frames.push(frame), document, window: page, Pix: page, Font: page, Stage: stage, City: page, Turrets: turrets, Typing: stub({ word: "" }), Fx: fx, Sound: sound, Hud: hud, Rocks: rocks };
   vm.runInContext(readFileSync(new URL("../client/js/main.js", import.meta.url), "utf8"), vm.createContext(context));
   return client;
 }

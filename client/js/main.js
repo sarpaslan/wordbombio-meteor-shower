@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  if (![Stage, Pix, Font, Sound, Fx, City, Rocks, Turrets, Typing, Hud].every(Boolean)) return;
   const C = Pix.C;
   const canvas = document.getElementById("sky");
   const inset = document.getElementById("inset");
@@ -255,6 +256,7 @@
     Fx.flash(tip.x, tip.y, 2, C.cream, 0.08);
   });
 
+  wb.on("volume", Sound.follow);
   wb.on("state", onState);
   wb.on("view", (v) => Hud.streak(num(obj(v).streak)));
   wb.on("players", refreshDock);

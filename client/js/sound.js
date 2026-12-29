@@ -85,10 +85,9 @@ const Sound = (() => {
     if (out) out.gain.setTargetAtTime(level, ac.currentTime, 0.02);
   }
 
-  wb.on("volume", setLevel);
-
   return {
     unlock,
+    follow: setLevel,
     mute(on) {
       muted = on;
       setLevel();
