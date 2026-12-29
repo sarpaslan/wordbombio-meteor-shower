@@ -10,23 +10,20 @@ const Sound = (() => {
   let muted = false;
 
   function unlock() {
-    if (!ac) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      ac = new Ctx();
-      const squeeze = ac.createDynamicsCompressor();
-      squeeze.threshold.value = -16;
-      squeeze.ratio.value = 5;
-      master = ac.createGain();
-      master.gain.value = VOLUME;
-      out = ac.createGain();
-      out.gain.value = level;
-      master.connect(squeeze).connect(out).connect(ac.destination);
-      noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-      const data = noise.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    }
-    if (ac.state === "suspended") ac.resume();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (ac || !Ctx) return;
+    ac = new Ctx();
+    const squeeze = ac.createDynamicsCompressor();
+    squeeze.threshold.value = -16;
+    squeeze.ratio.value = 5;
+    master = ac.createGain();
+    master.gain.value = VOLUME;
+    out = ac.createGain();
+    out.gain.value = level;
+    master.connect(squeeze).connect(out).connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
 
   const live = () => !!ac && level > 0 && ac.state === "running";
