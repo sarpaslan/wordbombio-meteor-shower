@@ -5,6 +5,8 @@ const Typing = (() => {
   const SEND_MS = 90;
   const MAX = 24;
   const SHAKE = [-3, 3, -2, 2, -1, 1, 0];
+  const JAMO = /[\u3131-\u318e]/;
+  const WIDE = /[\uff21-\uff3a\uff41-\uff5a]/;
   const input = document.getElementById("word");
   let mode = "off";
   let hint = "";
@@ -26,11 +28,15 @@ const Typing = (() => {
     }
   }
 
+  function open(text) {
+    return wb.language.startsWith("ko") ? JAMO.test(text) : wb.language.startsWith("ja") && WIDE.test(text);
+  }
+
   function read() {
     if (input.value !== raw || wb.language !== language) {
       raw = input.value;
       language = wb.language;
-      word = wb.spell(raw);
+      word = open(raw) ? upper(raw.trim()) : wb.spell(raw);
     }
     return word;
   }
