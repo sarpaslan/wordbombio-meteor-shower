@@ -128,7 +128,7 @@ const Typing = (() => {
     place() {
       const k = Stage.css;
       const box = Stage.box;
-      Object.assign(input.style, { left: `${box.x * k}px`, top: `${box.y * k}px`, width: `${box.w * k}px`, height: `${box.h * k}px` });
+      Object.assign(input.style, { left: `${box.x * k}px`, top: `${Stage.top + box.y * k}px`, width: `${box.w * k}px`, height: `${box.h * k}px` });
     },
 
     draw(time, streak) {

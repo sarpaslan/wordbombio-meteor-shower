@@ -20,6 +20,7 @@
   let synced = false;
   let ready = false;
   let aimed = "";
+  let covered = 0;
   let lastMs = performance.now();
 
   function read(raw) {
@@ -69,15 +70,22 @@
   const playing = () => wb.started && seated() && sky.phase !== "over" && sky.phase !== "won";
   const rockById = (id) => sky.rocks.find((r) => r.id === id);
 
+  function place() {
+    Stage.top = wb.insets.top;
+    canvas.style.top = `${Stage.top}px`;
+    Typing.place();
+  }
+
   function resize() {
-    Stage.resize(window.innerWidth, window.innerHeight, inset.offsetHeight);
+    covered = wb.insets.top + wb.insets.bottom;
+    Stage.resize(window.innerWidth, Math.max(1, window.innerHeight - covered), covered ? 0 : inset.offsetHeight);
     Pix.size(Stage.w, Stage.h, Stage.scale, Stage.view.w, Stage.view.h);
     canvas.style.width = `${(Stage.view.w * Stage.css) / Stage.scale}px`;
     canvas.style.height = `${(Stage.view.h * Stage.css) / Stage.scale}px`;
     City.build();
     Rocks.prune(new Set());
     Turrets.layout();
-    Typing.place();
+    place();
   }
 
   function refreshDock() {
@@ -262,7 +270,7 @@
 
   function pointed(e) {
     if (typeof wb.profile !== "function" || playing()) return undefined;
-    return Turrets.at(e.clientX / Stage.css, e.clientY / Stage.css);
+    return Turrets.at(e.clientX / Stage.css, (e.clientY - Stage.top) / Stage.css);
   }
 
   canvas.addEventListener("pointermove", (e) => {
@@ -319,5 +327,6 @@
   Pix.attach(canvas);
   resize();
   window.addEventListener("resize", resize);
+  wb.on("insets", ({ top, bottom }) => (top + bottom === covered ? place() : resize()));
   requestAnimationFrame(frame);
 })();

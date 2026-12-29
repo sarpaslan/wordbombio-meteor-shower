@@ -25,6 +25,7 @@ const Stage = (() => {
     h: MIN_H,
     scale: 1,
     css: 1,
+    top: 0,
     view: { w: 1, h: 1 },
     wallY: 1,
     domeTop: 0,

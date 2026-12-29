@@ -112,7 +112,7 @@ A few things worth knowing:
 
 ### The look
 
-Everything is pixel art drawn in code, with no image files besides the two button icons. The client paints into a small buffer, about 320x180 on a desktop and 190 wide on a phone, and scales it up by a whole number so every pixel stays square. There's one 16-color palette with dithered fades, two bitmap fonts kept as rows of `#` and `.` in `client/js/font.js`, and sprites kept as short rows of palette numbers next to the code that draws them. Sound is synthesized with WebAudio and follows Word Bomb's volume setting.
+Everything is pixel art drawn in code, with no image files besides the two button icons. The client paints into a small buffer, about 320x180 on a desktop and 190 wide on a phone, and scales it up by a whole number so every pixel stays square. While a phone's keyboard covers part of the page (`wb.insets`), the whole game is drawn in the part that's left. There's one 16-color palette with dithered fades, two bitmap fonts kept as rows of `#` and `.` in `client/js/font.js`, and sprites kept as short rows of palette numbers next to the code that draws them. Sound is synthesized with WebAudio and follows Word Bomb's volume setting.
 
 ### What goes over the wire
 

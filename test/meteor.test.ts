@@ -116,11 +116,11 @@ function loadClient(sid: string, extra: Record<string, unknown> = {}) {
     state: (state: unknown) => listeners.get("state")?.(JSON.parse(JSON.stringify(state))),
     verdict: (word: string) => listeners.get("verdict")?.({ word, valid: true }),
   };
-  const wb = { me: { sid }, started: true, online: true, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener), setButtons: (buttons: Button[]) => void (client.buttons = buttons), ...extra };
+  const wb = { me: { sid }, started: true, online: true, insets: { top: 0, bottom: 0 }, options: {}, ready: new Promise(() => {}), now: () => 0, solves, on: listen, event: (name: string, listener: Listener) => listen(`event ${name}`, listener), setButtons: (buttons: Button[]) => void (client.buttons = buttons), ...extra };
   const page = stub();
   const canvas = stub({ style, addEventListener: (name: string, listener: (e: { clientX: number; clientY: number }) => void) => mouse.set(name, listener) });
   const document = stub({ getElementById: (id: string) => (id === "sky" ? canvas : page) });
-  const stage = stub({ css: 2 });
+  const stage = stub({ css: 2, top: 0 });
   const turrets = stub({ at: (x: number, y: number) => (x === 20 && y === 30 ? "s2" : undefined) });
   const rocks = stub({ prune: (ids: Iterable<string>) => void (client.alive = [...ids].sort()) });
   const hud = stub({ update: (shown: { wave?: unknown; waves?: unknown }) => void (client.hud = shown) });
