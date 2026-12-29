@@ -199,25 +199,6 @@ test("a spectator who takes a seat after the match is decided doesn't turn a sol
   assert.deepEqual(scores.saved, [{ id: "u1", board: "waves", variant: "normal-solo", waves: 5 }]);
 });
 
-test("waves are saved once when the first try to end the match fails and the next one works", async () => {
-  const scores = createScores();
-  const t = open([{ name: "Ann" }], { waves: 5 }, undefined, scores);
-  const end = t.game.end.bind(t.game);
-  let tries = 0;
-  t.game.end = async (result) => {
-    if (++tries === 1) throw new WordBombError("TIMEOUT", "no answer");
-    return end(result);
-  };
-  await play(t);
-  await advanceUntil(t, () => tries === 1, () => shootEverything(t, ["s1"]));
-  assert.deepEqual([t.result, scores.saved], [null, []]);
-  await advanceUntil(t, () => t.result !== null);
-  t.advance(10_000);
-  await t.settle();
-  assert.equal(tries, 2);
-  assert.deepEqual(scores.saved, [{ id: "u1", board: "waves", variant: "normal-solo", waves: 5 }]);
-});
-
 test("a match the host stops or that is called off saves no waves", async () => {
   const scores = createScores();
   let quota = true;

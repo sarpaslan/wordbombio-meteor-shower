@@ -2,7 +2,6 @@ import type { Difficulty } from "./options.js";
 
 export const TICK_MS = 50;
 export const END_DELAY_MS = 2600;
-export const END_RETRY_MS = 3000;
 
 export const SHIELD = { max: 100, clearHeal: 8 };
 export const CALM_MS = { first: 3500, between: 5000 };

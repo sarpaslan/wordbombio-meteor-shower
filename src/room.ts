@@ -1,4 +1,4 @@
-import { WordBombError, type HostedPlayer, type HostedSubmit } from "@wordbombio/sdk";
+import type { HostedPlayer, HostedSubmit } from "@wordbombio/sdk";
 import { field, typedWord } from "./coerce.js";
 import { Crew } from "./crew.js";
 import { Match, type MatchHost } from "./match.js";
@@ -6,10 +6,8 @@ import type { Game } from "./options.js";
 import { newSky, restoreSky, type Phase, type Sky } from "./sky.js";
 import { save, type Scores } from "./standings.js";
 import { quotaSpent, warmUp, type Pools, type Supply } from "./supply.js";
-import { END_DELAY_MS, END_RETRY_MS, TICK_MS, WORD } from "./tuning.js";
+import { END_DELAY_MS, TICK_MS, WORD } from "./tuning.js";
 import type { Rng } from "./waves.js";
-
-const PASSING = new Set(["GAME_SERVER_DOWN", "RATE_LIMITED", "TIMEOUT"]);
 
 export class MeteorRoom {
   private readonly crew: Crew;
@@ -107,7 +105,7 @@ export class MeteorRoom {
       },
       gunners: () => this.crew.size,
       languages: () => {
-        const seated = [...this.game.players.values()].filter((player) => !player.spectating);
+        const { seated } = this.game;
         return seated.length ? seated.map((player) => player.language) : this.game.languages;
       },
       reached: (wave) => {
@@ -144,9 +142,7 @@ export class MeteorRoom {
     const ending = outcome && ranking.length ? this.game.end({ ranking, outcome, scores: this.crew.scores() }) : this.game.abort();
     const saved = outcome ? ending.then(() => save(this.scores, standings, difficulty, crew)) : ending;
     saved.catch((e: unknown) => {
-      if (signal.aborted) return;
-      console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
-      if (e instanceof WordBombError && PASSING.has(e.code)) this.game.after(END_RETRY_MS, () => this.end(outcome));
+      if (!signal.aborted) console.error(`[meteor] ${this.game.key}: could not end the match:`, e instanceof Error ? e.message : e);
     });
   }
 
