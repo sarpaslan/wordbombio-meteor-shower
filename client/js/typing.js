@@ -98,6 +98,12 @@ const Typing = (() => {
     if (mode === "live") setTimeout(() => input.focus(), 0);
   });
 
+  document.addEventListener("mousedown", (e) => {
+    if (mode !== "live" || e.target === input) return;
+    e.preventDefault();
+    input.focus();
+  });
+
   document.addEventListener("keydown", (e) => {
     Sound.unlock();
     if (mode === "live" && document.activeElement !== input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) input.focus();
